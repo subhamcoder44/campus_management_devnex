@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Float, Points, PointMaterial, RoundedBox } from '@react-three/drei';
+import { Float, RoundedBox } from '@react-three/drei';
 import type { MotionValue } from 'framer-motion';
 import * as THREE from 'three';
-import { useIsMobile } from '@/hooks/useIsMobile';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { useSceneQuality } from '@/hooks/useSceneQuality';
 import { SceneCanvas } from './SceneCanvas';
 
 export interface LandingSceneProps {
@@ -21,6 +20,7 @@ const PANEL_CONFIGS = [
 ];
 
 const BAR_HEIGHTS = [1.4, 2.3, 1.9, 2.9, 2.5, 3.2, 2.1, 2.7];
+const BASE_PARTICLE_COUNT = 900;
 
 /**
  * Central hero icosahedron (cyan wireframe + additive glow shell + inner solid indigo core).
@@ -32,22 +32,27 @@ function HeroCrystal({ reducedMotion }: { reducedMotion: boolean }) {
 
   useFrame((_state, delta) => {
     if (reducedMotion) return;
+    const dt = Math.min(delta, 0.05);
     if (outerRef.current) {
-      outerRef.current.rotation.x += delta * 0.14;
-      outerRef.current.rotation.y += delta * 0.22;
+      outerRef.current.rotation.x += dt * 0.14;
+      outerRef.current.rotation.y += dt * 0.22;
     }
     if (glowRef.current) {
-      glowRef.current.rotation.x += delta * 0.14;
-      glowRef.current.rotation.y += delta * 0.22;
+      glowRef.current.rotation.x += dt * 0.14;
+      glowRef.current.rotation.y += dt * 0.22;
     }
     if (innerRef.current) {
-      innerRef.current.rotation.x -= delta * 0.2;
-      innerRef.current.rotation.y -= delta * 0.28;
+      innerRef.current.rotation.x -= dt * 0.2;
+      innerRef.current.rotation.y -= dt * 0.28;
     }
   });
 
   return (
-    <Float speed={reducedMotion ? 0 : 1.4} rotationIntensity={0.2} floatIntensity={0.45}>
+    <Float
+      speed={reducedMotion ? 0 : 1.4}
+      rotationIntensity={reducedMotion ? 0 : 0.2}
+      floatIntensity={reducedMotion ? 0 : 0.45}
+    >
       <group position={[0, 0.3, 0]}>
         <mesh ref={outerRef}>
           <icosahedronGeometry args={[1.65, 1]} />
@@ -94,15 +99,25 @@ function DataPanelRing({
   reducedMotion: boolean;
 }) {
   const ringRef = useRef<THREE.Group>(null);
-  const edgeGeometry = useMemo(
-    () => new THREE.EdgesGeometry(new THREE.BoxGeometry(1.15, 0.72, 0.06)),
-    []
-  );
+  const edgeGeometry = useMemo(() => {
+    const box = new THREE.BoxGeometry(1.15, 0.72, 0.06);
+    const edges = new THREE.EdgesGeometry(box);
+    box.dispose();
+    return edges;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      edgeGeometry.dispose();
+    };
+  }, [edgeGeometry]);
+
   const radius = isMobile ? 3.2 : 4.2;
 
   useFrame((_state, delta) => {
     if (reducedMotion || !ringRef.current) return;
-    ringRef.current.rotation.y += delta * 0.12;
+    const dt = Math.min(delta, 0.05);
+    ringRef.current.rotation.y += dt * 0.12;
   });
 
   return (
@@ -117,8 +132,8 @@ function DataPanelRing({
           <Float
             key={panel.label}
             speed={reducedMotion ? 0 : 1.5}
-            floatIntensity={0.35}
-            rotationIntensity={0.15}
+            floatIntensity={reducedMotion ? 0 : 0.35}
+            rotationIntensity={reducedMotion ? 0 : 0.15}
           >
             <group position={[x, y, z]} rotation={[0, -angle + Math.PI / 2, 0]}>
               <RoundedBox args={[1.15, 0.72, 0.06]} radius={0.04} smoothness={2}>
@@ -157,7 +172,14 @@ function AnimatedBarChart({
   const haloRefs = useRef<Array<THREE.Mesh | null>>([]);
   const barGeometry = useMemo(() => new THREE.BoxGeometry(0.42, 1, 0.42), []);
 
+  useEffect(() => {
+    return () => {
+      barGeometry.dispose();
+    };
+  }, [barGeometry]);
+
   useFrame((_state, delta) => {
+    const dt = Math.min(delta, 0.05);
     const progress = scrollProgress.get();
     // Ease activation between scroll 0.25 and 0.6
     const factor = reducedMotion
@@ -172,7 +194,7 @@ function AnimatedBarChart({
       if (bar) {
         bar.scale.y = reducedMotion
           ? targetHeight
-          : THREE.MathUtils.lerp(bar.scale.y, targetHeight, Math.min(1, delta * 5));
+          : THREE.MathUtils.lerp(bar.scale.y, targetHeight, Math.min(1, dt * 5));
         bar.position.y = bar.scale.y * 0.5;
       }
 
@@ -232,19 +254,18 @@ function AnimatedBarChart({
 }
 
 /**
- * Upward-drifting particle field (900 desktop / 400 mobile).
+ * Upward-drifting particle field using a BufferGeometry built once with Float32Array.
  */
 function UpwardParticles({
-  isMobile,
+  count,
   reducedMotion,
 }: {
-  isMobile: boolean;
+  count: number;
   reducedMotion: boolean;
 }) {
   const pointsRef = useRef<THREE.Points>(null);
-  const count = isMobile ? 400 : 900;
 
-  const positions = useMemo(() => {
+  const geometry = useMemo(() => {
     const arr = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       const i3 = i * 3;
@@ -252,11 +273,20 @@ function UpwardParticles({
       arr[i3 + 1] = Math.random() * 14 - 4;
       arr[i3 + 2] = (Math.random() - 0.5) * 24 - 4;
     }
-    return arr;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+    return geo;
   }, [count]);
+
+  useEffect(() => {
+    return () => {
+      geometry.dispose();
+    };
+  }, [geometry]);
 
   useFrame((_state, delta) => {
     if (reducedMotion || !pointsRef.current) return;
+    const dt = Math.min(delta, 0.05);
     const attr = pointsRef.current.geometry.getAttribute(
       'position'
     ) as THREE.BufferAttribute;
@@ -264,7 +294,7 @@ function UpwardParticles({
 
     for (let i = 0; i < count; i++) {
       const yIdx = i * 3 + 1;
-      array[yIdx] += delta * 0.35;
+      array[yIdx] += dt * 0.35;
       if (array[yIdx] > 10) {
         array[yIdx] = -4;
       }
@@ -273,8 +303,8 @@ function UpwardParticles({
   });
 
   return (
-    <Points ref={pointsRef} positions={positions} stride={3} frustumCulled={false}>
-      <PointMaterial
+    <points ref={pointsRef} geometry={geometry} frustumCulled={false}>
+      <pointsMaterial
         transparent
         color="#4fc3f2"
         size={0.048}
@@ -282,7 +312,7 @@ function UpwardParticles({
         depthWrite={false}
         opacity={0.65}
       />
-    </Points>
+    </points>
   );
 }
 
@@ -323,6 +353,7 @@ function ScrollCameraRig({
   const currentLook = useMemo(() => new THREE.Vector3(0, 0.2, 0), []);
 
   useFrame((state, delta) => {
+    const dt = Math.min(delta, 0.05);
     const t = THREE.MathUtils.clamp(scrollProgress.get(), 0, 1);
     cameraCurve.getPointAt(t, targetPos);
     lookCurve.getPointAt(t, targetLook);
@@ -332,7 +363,7 @@ function ScrollCameraRig({
       targetPos.y += mouseRef.current.y * 0.35;
     }
 
-    const step = reducedMotion ? 1 : Math.min(1, delta * 4.5);
+    const step = reducedMotion ? 1 : Math.min(1, dt * 4.5);
     state.camera.position.lerp(targetPos, step);
     currentLook.lerp(targetLook, step);
     state.camera.lookAt(currentLook);
@@ -345,9 +376,9 @@ function ScrollCameraRig({
  * Full-screen fixed "Digital Campus" Three.js scene driven by page scroll.
  */
 export function LandingScene({ scrollProgress }: LandingSceneProps) {
-  const isMobile = useIsMobile();
-  const reducedMotion = useReducedMotion();
+  const { isMobile, reducedMotion, particleCount } = useSceneQuality();
   const mouseRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const count = particleCount(BASE_PARTICLE_COUNT);
 
   useEffect(() => {
     if (reducedMotion) return;
@@ -361,7 +392,7 @@ export function LandingScene({ scrollProgress }: LandingSceneProps) {
 
   return (
     <div className="fixed inset-0 -z-10 pointer-events-none" aria-hidden="true">
-      <SceneCanvas camera={{ position: [0, 0.9, 8.2], fov: 55 }}>
+      <SceneCanvas camera={{ position: [0, 0.9, 8.2], fov: 55 }} perfLabel="Landing">
         <color attach="background" args={['#000000']} />
         <fog attach="fog" args={['#000000', 9, 28]} />
 
@@ -372,7 +403,7 @@ export function LandingScene({ scrollProgress }: LandingSceneProps) {
         <HeroCrystal reducedMotion={reducedMotion} />
         <DataPanelRing isMobile={isMobile} reducedMotion={reducedMotion} />
         <AnimatedBarChart scrollProgress={scrollProgress} reducedMotion={reducedMotion} />
-        <UpwardParticles isMobile={isMobile} reducedMotion={reducedMotion} />
+        <UpwardParticles count={count} reducedMotion={reducedMotion} />
 
         {/* Dim indigo grid floor fading into distance fog */}
         <gridHelper args={[44, 44, '#4b49d9', '#1b1d52']} position={[0, -3.5, -4]} />

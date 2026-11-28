@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useInView, useScroll } from 'framer-motion';
 import {
@@ -171,6 +171,17 @@ export function Home() {
   const ctaPath = isAuthenticated && user ? getHomePathForRole(user.role) : '/login';
   const ctaLabel = isAuthenticated && user ? 'Go to dashboard' : 'Login';
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobileMenuOpen(false);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [mobileMenuOpen]);
+
   const scrollToSection = (id: string) => {
     setMobileMenuOpen(false);
     const el = document.getElementById(id);
@@ -180,7 +191,14 @@ export function Home() {
   };
 
   return (
-    <div className="relative min-h-screen text-text">
+    <div className="relative min-h-screen overflow-x-hidden text-text">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-xl focus:border focus:border-primary focus:bg-panel focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-primary focus:shadow-glow-cyan"
+      >
+        Skip to content
+      </a>
+
       {/* Lazy-loaded 3D Digital Campus scene fixed behind scrolling content */}
       <Suspense fallback={null}>
         <LandingScene scrollProgress={scrollYProgress} />
@@ -225,21 +243,26 @@ export function Home() {
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
-            className="rounded-lg p-2 text-muted hover:bg-white/10 hover:text-text md:hidden"
+            aria-expanded={mobileMenuOpen}
+            aria-controls="home-mobile-menu"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-muted hover:bg-white/10 hover:text-text md:hidden"
           >
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
 
         {mobileMenuOpen && (
-          <div className="border-t border-white/10 bg-panel/95 px-4 py-4 backdrop-blur-md md:hidden">
+          <div
+            id="home-mobile-menu"
+            className="border-t border-white/10 bg-panel/95 px-4 py-4 backdrop-blur-md md:hidden"
+          >
             <div className="flex flex-col space-y-2">
               {NAV_LINKS.map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => scrollToSection(item.id)}
-                  className="rounded-xl px-3 py-2 text-left text-sm font-medium text-muted hover:bg-white/5 hover:text-primary"
+                  className="min-h-11 rounded-xl px-3 py-2 text-left text-sm font-medium text-muted hover:bg-white/5 hover:text-primary"
                 >
                   {item.label}
                 </button>
@@ -254,17 +277,17 @@ export function Home() {
         )}
       </header>
 
-      <main>
+      <main id="main-content" tabIndex={-1} className="focus:outline-none">
         {/* b. Hero Section */}
-        <section className="relative flex min-h-screen items-center justify-center px-4 py-20 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-4xl text-center">
-            <div className="glass mx-auto rounded-3xl p-8 sm:p-12">
-              <Badge variant="info" className="mb-6">
-                <Sparkles className="h-3.5 w-3.5" />
+        <section className="relative flex min-h-screen items-center justify-center px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+          <div className="mx-auto w-full max-w-4xl text-center">
+            <div className="glass mx-auto rounded-3xl p-6 sm:p-12">
+              <Badge variant="info" className="mb-6 max-w-full flex-wrap justify-center text-center">
+                <Sparkles className="h-3.5 w-3.5 shrink-0" />
                 <span>DEV&lt;/&gt;NEXUS | EdTech / Digital Campus</span>
               </Badge>
 
-              <h1 className="gradient-text text-4xl font-extrabold tracking-tight sm:text-6xl">
+              <h1 className="gradient-text text-[clamp(2rem,5.5vw,3.75rem)] font-extrabold leading-[1.1] tracking-tight">
                 One platform for your entire campus
               </h1>
 
@@ -313,7 +336,7 @@ export function Home() {
         {/* c. Features Section */}
         <section
           id="features"
-          className="flex min-h-screen items-center px-4 py-24 sm:px-6 lg:px-8"
+          className="scroll-mt-20 flex min-h-screen items-center px-4 py-24 sm:px-6 lg:px-8"
         >
           <div className="mx-auto w-full max-w-6xl space-y-12">
             <Reveal>
@@ -348,7 +371,7 @@ export function Home() {
         {/* d. Roles Section */}
         <section
           id="roles"
-          className="flex min-h-screen items-center px-4 py-24 sm:px-6 lg:px-8"
+          className="scroll-mt-20 flex min-h-screen items-center px-4 py-24 sm:px-6 lg:px-8"
         >
           <div className="mx-auto w-full max-w-6xl space-y-12">
             <Reveal>
@@ -396,7 +419,7 @@ export function Home() {
         {/* e. How It Works Section */}
         <section
           id="how-it-works"
-          className="flex min-h-screen items-center px-4 py-24 sm:px-6 lg:px-8"
+          className="scroll-mt-20 flex min-h-screen items-center px-4 py-24 sm:px-6 lg:px-8"
         >
           <div className="mx-auto w-full max-w-6xl space-y-12">
             <Reveal>
@@ -472,7 +495,7 @@ export function Home() {
         {/* g. Impact Section */}
         <section
           id="impact"
-          className="flex min-h-screen items-center px-4 py-24 sm:px-6 lg:px-8"
+          className="scroll-mt-20 flex min-h-screen items-center px-4 py-24 sm:px-6 lg:px-8"
         >
           <div className="mx-auto w-full max-w-6xl space-y-12">
             <Reveal>
@@ -530,8 +553,8 @@ export function Home() {
         <section className="px-4 py-20 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-4xl">
             <Reveal>
-              <div className="glass rounded-3xl p-8 text-center shadow-glow-indigo sm:p-12">
-                <h2 className="gradient-text text-3xl font-extrabold sm:text-4xl">
+              <div className="glass rounded-3xl p-6 text-center shadow-glow-indigo sm:p-12">
+                <h2 className="gradient-text text-[clamp(1.65rem,3.6vw,2.5rem)] font-extrabold leading-tight">
                   Experience the digital campus today
                 </h2>
                 <p className="mx-auto mt-3 max-w-xl text-sm text-muted sm:text-base">

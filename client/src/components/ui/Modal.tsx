@@ -13,7 +13,9 @@ export interface ModalProps {
 }
 
 /**
- * Accessible dark-glass modal with Escape-to-close, backdrop click, and basic focus trapping.
+ * Accessible dark-glass modal:
+ * - Full-screen below 640px for comfortable mobile interaction
+ * - Escape-to-close, backdrop click, body scroll lock, and Tab focus trapping
  */
 export function Modal({ open, onClose, title, children, className }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -22,6 +24,8 @@ export function Modal({ open, onClose, title, children, className }: ModalProps)
   useEffect(() => {
     if (!open) return;
     const previouslyFocused = document.activeElement as HTMLElement | null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     dialogRef.current?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -51,6 +55,7 @@ export function Modal({ open, onClose, title, children, className }: ModalProps)
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = prevOverflow;
       previouslyFocused?.focus();
     };
   }, [open, onClose]);
@@ -58,7 +63,7 @@ export function Modal({ open, onClose, title, children, className }: ModalProps)
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4">
           {/* Backdrop */}
           <motion.div
             initial={reducedMotion ? undefined : { opacity: 0 }}
@@ -69,7 +74,7 @@ export function Modal({ open, onClose, title, children, className }: ModalProps)
             aria-hidden="true"
           />
 
-          {/* Dialog */}
+          {/* Dialog (full-screen below 640px, centered card on sm+) */}
           <motion.div
             ref={dialogRef}
             role="dialog"
@@ -81,17 +86,17 @@ export function Modal({ open, onClose, title, children, className }: ModalProps)
             exit={reducedMotion ? undefined : { opacity: 0, scale: 0.96, y: 12 }}
             transition={{ duration: 0.2 }}
             className={cn(
-              'glass relative z-10 w-full max-w-lg rounded-2xl p-6 shadow-2xl focus:outline-none',
+              'glass relative z-10 h-full max-h-screen w-full overflow-y-auto rounded-none p-5 shadow-2xl focus:outline-none sm:h-auto sm:max-h-[90vh] sm:max-w-lg sm:rounded-2xl sm:p-6',
               className
             )}
           >
             <div className="mb-4 flex items-center justify-between gap-4 border-b border-white/10 pb-3">
-              <h2 className="text-lg font-semibold text-text">{title}</h2>
+              <h2 className="min-w-0 truncate text-lg font-semibold text-text">{title}</h2>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Close dialog"
-                className="rounded-lg p-1.5 text-muted hover:bg-white/10 hover:text-text"
+                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg p-1.5 text-muted hover:bg-white/10 hover:text-text sm:min-h-0 sm:min-w-0"
               >
                 <X className="h-4 w-4" />
               </button>

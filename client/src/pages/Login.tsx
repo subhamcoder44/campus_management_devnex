@@ -21,6 +21,7 @@ import { getHomePathForRole, useAuth } from '@/context/AuthContext';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { cn } from '@/lib/cn';
 import type { Role } from '@/types';
+import { getErrorMessage } from '@/utils/getErrorMessage';
 
 const LoginScene = lazy(() => import('@/components/three/LoginScene'));
 
@@ -184,7 +185,7 @@ export function Login() {
       }, reducedMotion ? 100 : 600);
     } catch (err) {
       setJustLoggedIn(false);
-      setFormError(err instanceof Error ? err.message : 'Unable to sign in');
+      setFormError(getErrorMessage(err, 'Unable to sign in'));
       setShakeCount((prev) => prev + 1);
     } finally {
       setSubmitting(false);
@@ -192,7 +193,7 @@ export function Login() {
   };
 
   return (
-    <main className="grid min-h-screen bg-background lg:grid-cols-2">
+    <main className="grid min-h-screen overflow-x-hidden bg-background lg:grid-cols-2">
       {/* Left Half: Interactive 3D Scene (Desktop) */}
       <section className="relative hidden overflow-hidden border-r border-white/10 lg:flex lg:flex-col lg:justify-between lg:p-10">
         <div className="absolute inset-0">
@@ -263,7 +264,7 @@ export function Login() {
                     aria-selected={isSelected}
                     onClick={() => handleSelectRole(account)}
                     className={cn(
-                      'relative rounded-lg px-3 py-2 text-xs font-semibold transition-colors',
+                      'relative min-h-11 rounded-lg px-3 py-2 text-xs font-semibold transition-colors sm:min-h-0',
                       isSelected ? 'text-text' : 'text-muted hover:text-text'
                     )}
                   >
@@ -323,7 +324,7 @@ export function Login() {
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-3 top-[38px] rounded-md p-1 text-muted hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary/40"
+                  className="absolute right-2 top-[30px] inline-flex min-h-11 min-w-11 items-center justify-center rounded-md p-1 text-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:right-3 sm:top-[38px] sm:min-h-0 sm:min-w-0"
                 >
                   {showPassword ? (
                     <EyeOff className="h-4 w-4" />
@@ -374,7 +375,7 @@ export function Login() {
                 type="button"
                 onClick={() => setCredentialsOpen((prev) => !prev)}
                 aria-expanded={credentialsOpen}
-                className="flex w-full items-center justify-between text-xs font-semibold uppercase tracking-wider text-muted hover:text-primary"
+                className="flex min-h-11 w-full items-center justify-between text-xs font-semibold uppercase tracking-wider text-muted hover:text-primary sm:min-h-0"
               >
                 <span>Demo credentials</span>
                 <ChevronDown
@@ -403,7 +404,7 @@ export function Login() {
                           type="button"
                           onClick={() => handleCopy(account.email)}
                           aria-label={`Copy ${account.label} email`}
-                          className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2 py-1 text-[11px] text-primary hover:border-primary/50"
+                          className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1 text-[11px] text-primary hover:border-primary/50 sm:min-h-0 sm:px-2"
                         >
                           {copiedEmail === account.email ? (
                             <>
@@ -421,7 +422,7 @@ export function Login() {
                           type="button"
                           onClick={() => handleCopy(account.password)}
                           aria-label={`Copy ${account.label} password`}
-                          className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2 py-1 text-[11px] text-muted hover:border-primary/50 hover:text-primary"
+                          className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1 text-[11px] text-muted hover:border-primary/50 hover:text-primary sm:min-h-0 sm:px-2"
                         >
                           {copiedEmail === account.password ? (
                             <>

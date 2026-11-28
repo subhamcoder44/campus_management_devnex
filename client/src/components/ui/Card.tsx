@@ -19,15 +19,15 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(
       <div
         ref={ref}
         className={cn(
-          'glass rounded-2xl p-6 transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-glow-indigo',
+          'glass rounded-2xl p-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-glow-indigo sm:p-6',
           className
         )}
         {...props}
       >
         {hasHeader && (
-          <div className="mb-4 flex items-start justify-between gap-4">
-            <div>
-              {title && <h2 className="text-lg font-semibold text-text">{title}</h2>}
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              {title && <h2 className="truncate text-lg font-semibold text-text">{title}</h2>}
               {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
             </div>
             {action && <div className="shrink-0">{action}</div>}

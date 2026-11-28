@@ -20,13 +20,14 @@ const variantClasses: Record<ButtonVariant, string> = {
   ghost:
     'bg-transparent text-muted border border-transparent hover:bg-white/5 hover:text-text hover:border-white/10',
   danger:
-    'bg-danger/15 text-danger border border-danger/40 hover:bg-danger/25 hover:border-danger hover:shadow-[0_0_20px_rgba(248,113,113,0.35)]',
+    'bg-danger/15 text-red-200 border border-danger/45 hover:bg-danger/25 hover:border-danger hover:shadow-[0_0_20px_rgba(248,113,113,0.35)]',
 };
 
+// Maintain >= 44px touch targets on small screens (min-h-11) while keeping compact desktop sizing
 const sizeClasses: Record<ButtonSize, string> = {
-  sm: 'h-8 px-3 text-xs rounded-lg',
-  md: 'h-10 px-4 text-sm rounded-xl',
-  lg: 'h-12 px-6 text-base rounded-xl',
+  sm: 'min-h-11 px-3 py-2 text-xs rounded-lg sm:min-h-0 sm:h-8 sm:py-0',
+  md: 'min-h-11 px-4 py-2.5 text-sm rounded-xl sm:min-h-0 sm:h-10 sm:py-0',
+  lg: 'min-h-12 px-6 text-base rounded-xl',
 };
 
 /**
@@ -55,7 +56,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         type={type}
         disabled={isDisabled}
         className={cn(
-          'inline-flex items-center justify-center gap-2 font-medium transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-primary/50 disabled:pointer-events-none disabled:opacity-50',
+          'inline-flex items-center justify-center gap-2 font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:pointer-events-none disabled:opacity-50',
           variantClasses[variant],
           sizeClasses[size],
           className

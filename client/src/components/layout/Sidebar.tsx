@@ -1,4 +1,5 @@
-import { NavLink } from 'react-router-dom';
+import { useEffect, useRef, type RefObject } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { Logo } from '@/components/brand/Logo';
 import { cn } from '@/lib/cn';
@@ -11,12 +12,14 @@ export interface SidebarProps {
   onToggleCollapse: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  returnFocusRef?: RefObject<HTMLButtonElement>;
 }
 
 /**
  * Glassmorphism navigation sidebar:
  * - Collapsible on desktop
- * - Slide-in drawer on mobile
+ * - Accessible slide-in drawer on mobile (closes on route change, Esc, or backdrop click;
+ *   locks body scroll while open and restores focus to the hamburger button on close)
  */
 export function Sidebar({
   role,
@@ -24,8 +27,77 @@ export function Sidebar({
   onToggleCollapse,
   mobileOpen,
   onCloseMobile,
+  returnFocusRef,
 }: SidebarProps) {
+  const location = useLocation();
   const navItems = navConfig[role];
+
+  const drawerRef = useRef<HTMLElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const prevPathnameRef = useRef(location.pathname);
+  const wasOpenRef = useRef(false);
+
+  // Close mobile drawer automatically on any route change
+  useEffect(() => {
+    if (prevPathnameRef.current !== location.pathname) {
+      prevPathnameRef.current = location.pathname;
+      if (mobileOpen) {
+        onCloseMobile();
+      }
+    }
+  }, [location.pathname, mobileOpen, onCloseMobile]);
+
+  // Lock body scroll, handle Escape/Tab focus trapping, and manage open/close focus
+  useEffect(() => {
+    if (!mobileOpen) {
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false;
+        returnFocusRef?.current?.focus();
+      }
+      return;
+    }
+
+    wasOpenRef.current = true;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    // Move focus into the drawer on open
+    const focusTimer = window.setTimeout(() => {
+      closeButtonRef.current?.focus();
+    }, 0);
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCloseMobile();
+        return;
+      }
+
+      if (event.key === 'Tab' && drawerRef.current) {
+        const focusables = drawerRef.current.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileOpen, onCloseMobile, returnFocusRef]);
 
   const renderContent = (isMobileDrawer: boolean) => (
     <div className="flex h-full flex-col">
@@ -35,10 +107,11 @@ export function Sidebar({
 
         {isMobileDrawer ? (
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={onCloseMobile}
             aria-label="Close navigation menu"
-            className="rounded-lg p-1.5 text-muted hover:bg-white/10 hover:text-text"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-1.5 text-muted hover:bg-white/10 hover:text-text"
           >
             <X className="h-5 w-5" />
           </button>
@@ -59,7 +132,7 @@ export function Sidebar({
       </div>
 
       {/* Navigation links */}
-      <nav className="flex-1 space-y-1.5 overflow-y-auto px-3 py-4">
+      <nav aria-label="Primary navigation" className="flex-1 space-y-1.5 overflow-y-auto px-3 py-4">
         {navItems.map((item) => {
           const Icon = item.icon;
           return (
@@ -70,7 +143,7 @@ export function Sidebar({
               onClick={isMobileDrawer ? onCloseMobile : undefined}
               className={({ isActive }) =>
                 cn(
-                  'group flex items-center gap-3 rounded-xl border-l-2 px-3 py-2.5 text-sm font-medium transition-all duration-200',
+                  'group flex min-h-11 items-center gap-3 rounded-xl border-l-2 px-3 py-2.5 text-sm font-medium transition-all duration-200 lg:min-h-0',
                   isActive
                     ? 'border-primary bg-primary/15 text-primary shadow-[0_0_18px_rgba(79,195,242,0.2)]'
                     : 'border-transparent text-muted hover:bg-white/5 hover:text-text',
@@ -115,7 +188,14 @@ export function Sidebar({
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <aside className="glass relative z-10 h-full w-64 shadow-2xl">
+          <aside
+            ref={drawerRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
+            tabIndex={-1}
+            className="glass relative z-10 h-full w-64 max-w-[85vw] shadow-2xl focus:outline-none"
+          >
             {renderContent(true)}
           </aside>
         </div>

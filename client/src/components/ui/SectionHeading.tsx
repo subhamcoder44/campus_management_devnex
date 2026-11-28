@@ -9,7 +9,7 @@ export interface SectionHeadingProps {
 }
 
 /**
- * Consistent section title block with optional eyebrow pill, gradient title, and subtitle.
+ * Consistent section title block with optional eyebrow pill, fluid gradient title, and subtitle.
  */
 export function SectionHeading({
   eyebrow,
@@ -31,7 +31,7 @@ export function SectionHeading({
           {eyebrow}
         </span>
       )}
-      <h2 className="gradient-text text-3xl font-bold tracking-tight sm:text-4xl">
+      <h2 className="gradient-text text-[clamp(1.65rem,3.6vw,2.5rem)] font-bold leading-tight tracking-tight">
         {title}
       </h2>
       {subtitle && <p className="text-base text-muted sm:text-lg">{subtitle}</p>}

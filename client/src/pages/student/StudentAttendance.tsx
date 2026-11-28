@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
   ArrowUpDown,
   CalendarCheck,
@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { CircularProgress } from '@/components/ui/CircularProgress';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { StatCard } from '@/components/ui/StatCard';
 import { useAuth } from '@/context/AuthContext';
@@ -21,6 +22,7 @@ import { classesCanMiss, classesNeededForTarget } from '@/lib/attendance';
 import { cn } from '@/lib/cn';
 import { calcAttendancePercentage, formatDate } from '@/lib/utils';
 import type { AttendanceRecord, AttendanceStatus } from '@/types';
+import { getErrorMessage } from '@/utils/getErrorMessage';
 
 type StatusFilter = 'ALL' | AttendanceStatus;
 type SortDirection = 'desc' | 'asc';
@@ -96,12 +98,14 @@ export function StudentAttendance() {
     queryKey: ['student', 'dashboard', studentId],
     queryFn: () => api.getStudentDashboard(studentId),
     enabled: studentId > 0,
+    placeholderData: keepPreviousData,
   });
 
   const attendanceQuery = useQuery({
     queryKey: ['student', 'attendance', studentId],
     queryFn: () => api.getStudentAttendance(studentId),
     enabled: studentId > 0,
+    placeholderData: keepPreviousData,
   });
 
   const courseSummaries = dashboardQuery.data?.courseAttendance ?? [];
@@ -228,23 +232,17 @@ export function StudentAttendance() {
 
   if (dashboardQuery.isError || attendanceQuery.isError) {
     return (
-      <Card className="mx-auto max-w-lg text-center">
-        <p className="text-base font-semibold text-danger">Failed to load attendance</p>
-        <p className="mt-1 text-sm text-muted">
-          Could not retrieve your attendance records right now.
-        </p>
-        <div className="mt-4 flex justify-center">
-          <Button
-            variant="primary"
-            onClick={() => {
-              dashboardQuery.refetch();
-              attendanceQuery.refetch();
-            }}
-          >
-            Try again
-          </Button>
-        </div>
-      </Card>
+      <ErrorState
+        title="Failed to load attendance"
+        message={getErrorMessage(
+          dashboardQuery.error ?? attendanceQuery.error,
+          'Could not retrieve your attendance records right now.'
+        )}
+        onRetry={() => {
+          dashboardQuery.refetch();
+          attendanceQuery.refetch();
+        }}
+      />
     );
   }
 
@@ -260,14 +258,18 @@ export function StudentAttendance() {
 
   return (
     <div className="space-y-6">
-      {/* Course filter chips */}
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by course">
+      {/* Course filter chips (horizontal scroll with snap on mobile) */}
+      <div
+        className="flex flex-nowrap items-center gap-2 overflow-x-auto snap-x snap-mandatory pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"
+        role="group"
+        aria-label="Filter by course"
+      >
         <button
           type="button"
           aria-pressed={selectedCourseId === 'ALL'}
           onClick={() => handleCourseChange('ALL')}
           className={cn(
-            'rounded-full border px-3.5 py-1.5 text-xs font-semibold transition',
+            'min-h-11 shrink-0 snap-start whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-semibold transition sm:min-h-0',
             selectedCourseId === 'ALL'
               ? 'border-primary bg-primary/20 text-primary shadow-glow-cyan'
               : 'border-white/10 bg-panel-light/60 text-muted hover:text-text'
@@ -284,7 +286,7 @@ export function StudentAttendance() {
               aria-pressed={active}
               onClick={() => handleCourseChange(item.course.id)}
               className={cn(
-                'rounded-full border px-3.5 py-1.5 text-xs font-semibold transition',
+                'min-h-11 shrink-0 snap-start whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-semibold transition sm:min-h-0',
                 active
                   ? 'border-primary bg-primary/20 text-primary shadow-glow-cyan'
                   : 'border-white/10 bg-panel-light/60 text-muted hover:text-text'
@@ -370,10 +372,10 @@ export function StudentAttendance() {
         title="Last 30 weekdays heatmap"
         subtitle="Hover or focus any day cell to inspect status"
       >
-        <div className="overflow-x-auto pb-2">
+        <div className="overflow-x-auto snap-x snap-mandatory pb-2">
           <div
             className="grid min-w-[360px] grid-cols-10 gap-2"
-            style={{ gridTemplateColumns: 'repeat(10, minmax(0, 1fr))' }}
+            style={{ gridTemplateColumns: 'repeat(10, minmax(24px, 1fr))' }}
             role="grid"
             aria-label="30-day attendance heatmap"
           >
@@ -398,7 +400,7 @@ export function StudentAttendance() {
                   onMouseLeave={() => setActiveDayTip(null)}
                   onBlur={() => setActiveDayTip(null)}
                   className={cn(
-                    'h-8 w-full rounded-lg border transition-transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-primary',
+                    'h-8 min-h-[20px] min-w-[20px] w-full snap-start rounded-lg border transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                     colorClass
                   )}
                 />
@@ -450,7 +452,11 @@ export function StudentAttendance() {
       >
         {/* Status filter + sort controls */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by status">
+          <div
+            className="flex w-full flex-nowrap gap-2 overflow-x-auto snap-x snap-mandatory pb-1 sm:w-auto sm:flex-wrap sm:overflow-visible sm:pb-0"
+            role="group"
+            aria-label="Filter by status"
+          >
             {(['ALL', 'PRESENT', 'ABSENT', 'LATE'] as StatusFilter[]).map((status) => (
               <button
                 key={status}
@@ -458,7 +464,7 @@ export function StudentAttendance() {
                 aria-pressed={statusFilter === status}
                 onClick={() => handleStatusChange(status)}
                 className={cn(
-                  'rounded-lg border px-3 py-1.5 text-xs font-medium transition',
+                  'min-h-11 shrink-0 snap-start rounded-lg border px-3 py-1.5 text-xs font-medium transition sm:min-h-0',
                   statusFilter === status
                     ? 'border-primary bg-primary/20 text-primary'
                     : 'border-white/10 bg-panel-light/50 text-muted hover:text-text'
@@ -487,7 +493,32 @@ export function StudentAttendance() {
           />
         ) : (
           <>
-            <div className="overflow-x-auto">
+            {/* Mobile card list below md */}
+            <div className="space-y-2.5 md:hidden">
+              {paginatedRecords.map((rec) => {
+                const course = courseMap.get(rec.courseId);
+                return (
+                  <div
+                    key={rec.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-panel-light/50 p-3.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-text">
+                        <span className="text-primary">{course?.code ?? `C-${rec.courseId}`}</span>{' '}
+                        &mdash; {course?.name ?? 'Course'}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted">{formatDate(rec.date)}</p>
+                    </div>
+                    <Badge variant={getStatusBadgeVariant(rec.status)} className="shrink-0">
+                      {rec.status}
+                    </Badge>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop table at md+ */}
+            <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[480px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-white/10 text-xs uppercase tracking-wider text-muted">

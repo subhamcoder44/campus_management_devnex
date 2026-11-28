@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
   AlertCircle,
   Award,
@@ -29,14 +29,17 @@ import { Badge, type BadgeVariant } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { Modal } from '@/components/ui/Modal';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { StatCard } from '@/components/ui/StatCard';
 import { useAuth } from '@/context/AuthContext';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { cn } from '@/lib/cn';
 import { calculateGrade, formatDate } from '@/lib/utils';
 import type { ExamType } from '@/types';
+import { getErrorMessage } from '@/utils/getErrorMessage';
 
 const EXAM_ORDER: ExamType[] = ['ASSIGNMENT', 'INTERNAL', 'MIDTERM', 'FINAL'];
 
@@ -82,6 +85,7 @@ function ResultsSkeleton() {
  */
 export function StudentResults() {
   const { session } = useAuth();
+  const isMobile = useIsMobile();
   const studentId = session?.profileId ?? 0;
 
   const [expandedCourses, setExpandedCourses] = useState<Record<number, boolean>>({});
@@ -91,11 +95,13 @@ export function StudentResults() {
     queryKey: ['student', 'dashboard', studentId],
     queryFn: () => api.getStudentDashboard(studentId),
     enabled: studentId > 0,
+    placeholderData: keepPreviousData,
   });
 
   const departmentsQuery = useQuery({
     queryKey: ['departments'],
     queryFn: () => api.listDepartments(),
+    placeholderData: keepPreviousData,
   });
 
   const dashboard = dashboardQuery.data;
@@ -167,19 +173,11 @@ export function StudentResults() {
 
   if (dashboardQuery.isError) {
     return (
-      <Card className="mx-auto max-w-lg text-center">
-        <p className="text-base font-semibold text-danger">Failed to load results</p>
-        <p className="mt-1 text-sm text-muted">
-          {dashboardQuery.error instanceof Error
-            ? dashboardQuery.error.message
-            : 'Please try again.'}
-        </p>
-        <div className="mt-4 flex justify-center">
-          <Button variant="primary" onClick={() => dashboardQuery.refetch()}>
-            Try again
-          </Button>
-        </div>
-      </Card>
+      <ErrorState
+        title="Failed to load results"
+        message={getErrorMessage(dashboardQuery.error)}
+        onRetry={() => dashboardQuery.refetch()}
+      />
     );
   }
 
@@ -287,16 +285,21 @@ export function StudentResults() {
         {/* Charts Row */}
         <div className="grid gap-6 lg:grid-cols-2">
           <Card title="Subject performance profile" subtitle="Percentage score across enrolled courses">
-            <div className="h-[290px] w-full">
+            <div className="h-[290px] min-h-[290px] w-full min-w-0">
               <ResponsiveContainer width="100%" height="100%">
                 <RadarChart data={radarData}>
                   <PolarGrid stroke="rgba(255,255,255,0.12)" />
-                  <PolarAngleAxis dataKey="subject" stroke="#9aa0c7" fontSize={12} />
+                  <PolarAngleAxis
+                    dataKey="subject"
+                    stroke="#9aa0c7"
+                    fontSize={isMobile ? 10 : 12}
+                  />
                   <PolarRadiusAxis
                     angle={30}
                     domain={[0, 100]}
                     stroke="#9aa0c7"
                     fontSize={10}
+                    tick={!isMobile}
                   />
                   <Tooltip
                     contentStyle={{
@@ -327,15 +330,21 @@ export function StudentResults() {
             title="Exam comparison"
             subtitle="Percentage comparison across Assignment, Internal & Midterm"
           >
-            <div className="h-[290px] w-full">
+            <div className="h-[290px] min-h-[290px] w-full min-w-0">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={examBarData}
-                  margin={{ top: 12, right: 12, left: -12, bottom: 4 }}
+                  margin={{ top: 12, right: 12, left: isMobile ? 4 : -12, bottom: 4 }}
                 >
                   <CartesianGrid stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3" />
-                  <XAxis dataKey="code" stroke="#9aa0c7" fontSize={12} />
-                  <YAxis domain={[0, 100]} stroke="#9aa0c7" fontSize={12} unit="%" />
+                  <XAxis dataKey="code" stroke="#9aa0c7" fontSize={isMobile ? 10 : 12} />
+                  <YAxis
+                    hide={isMobile}
+                    domain={[0, 100]}
+                    stroke="#9aa0c7"
+                    fontSize={12}
+                    unit="%"
+                  />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: '#0e0f2e',
@@ -345,7 +354,16 @@ export function StudentResults() {
                     }}
                     formatter={(val: number) => [`${val}%`]}
                   />
-                  <Legend wrapperStyle={{ fontSize: '12px', color: '#9aa0c7' }} />
+                  <Legend
+                    wrapperStyle={{
+                      fontSize: '12px',
+                      color: '#9aa0c7',
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      justifyContent: 'center',
+                      gap: '8px',
+                    }}
+                  />
                   <Bar dataKey="Assignment" fill="#4fc3f2" radius={[4, 4, 0, 0]} />
                   <Bar dataKey="Internal" fill="#4b49d9" radius={[4, 4, 0, 0]} />
                   <Bar dataKey="Midterm" fill="#34d399" radius={[4, 4, 0, 0]} />
@@ -370,7 +388,7 @@ export function StudentResults() {
                   type="button"
                   aria-expanded={isOpen}
                   onClick={() => toggleCourse(item.course.id)}
-                  className="flex w-full items-center justify-between gap-4 p-5 text-left transition hover:bg-white/[0.03] focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary/50"
+                  className="flex min-h-11 w-full items-center justify-between gap-4 p-4 text-left transition hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:p-5"
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-semibold uppercase tracking-wider text-primary">

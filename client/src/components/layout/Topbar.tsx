@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Bell, ChevronDown, LogOut, Menu, RotateCcw } from 'lucide-react';
 import { api, isMockMode, resetDemoData } from '@/api';
 import { Badge, type BadgeVariant } from '@/components/ui/Badge';
@@ -12,6 +12,7 @@ import { getPageTitle } from './navConfig';
 
 export interface TopbarProps {
   onOpenMobileMenu: () => void;
+  menuButtonRef?: RefObject<HTMLButtonElement>;
 }
 
 function getNoticeAudienceForRole(role: Role): NoticeAudience | undefined {
@@ -45,7 +46,7 @@ function getRoleBadgeVariant(role: Role): BadgeVariant {
 /**
  * Top bar showing current page title, unread notice bell badge, and user menu.
  */
-export function Topbar({ onOpenMobileMenu }: TopbarProps) {
+export function Topbar({ onOpenMobileMenu, menuButtonRef }: TopbarProps) {
   const { user, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -54,10 +55,11 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
 
   const audience = user ? getNoticeAudienceForRole(user.role) : undefined;
 
-  const { data: notices = [] } = useQuery({
+  const { data: notices = [], isError: noticesError } = useQuery({
     queryKey: ['topbar-notices', user?.role],
     queryFn: () => api.getNotices(audience),
     enabled: Boolean(user),
+    placeholderData: keepPreviousData,
   });
 
   const activeNotices = useMemo(() => {
@@ -75,8 +77,17 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
         setMenuOpen(false);
       }
     }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+      }
+    }
     document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   if (!user) return null;
@@ -97,25 +108,30 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
   };
 
   return (
-    <header className="glass no-print sticky top-0 z-30 flex h-16 items-center justify-between border-b border-white/10 px-4 sm:px-6">
-      <div className="flex items-center gap-3">
+    <header className="glass no-print sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-white/10 px-4 sm:px-6">
+      <div className="flex min-w-0 items-center gap-3">
         <button
+          ref={menuButtonRef}
           type="button"
           onClick={onOpenMobileMenu}
           aria-label="Open navigation menu"
-          className="rounded-lg p-2 text-muted hover:bg-white/10 hover:text-text lg:hidden"
+          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg p-2 text-muted hover:bg-white/10 hover:text-text lg:hidden"
         >
           <Menu className="h-5 w-5" />
         </button>
-        <h1 className="text-lg font-semibold text-text sm:text-xl">{pageTitle}</h1>
+        <h1 className="truncate text-lg font-semibold text-text sm:text-xl">{pageTitle}</h1>
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-2 sm:gap-3">
         {/* Notifications bell link */}
         <Link
           to={noticesPath}
-          aria-label={`View notices (${bellCount} unread)`}
-          className="relative rounded-xl border border-white/10 bg-panel-light/60 p-2 text-muted transition hover:border-primary/40 hover:text-primary"
+          aria-label={
+            noticesError
+              ? 'View notices (could not refresh count)'
+              : `View notices (${bellCount} unread)`
+          }
+          className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-white/10 bg-panel-light/60 p-2 text-muted transition hover:border-primary/40 hover:text-primary sm:min-h-0 sm:min-w-0"
         >
           <Bell className="h-5 w-5" />
           {bellCount > 0 && (
@@ -130,22 +146,28 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
           <button
             type="button"
             onClick={() => setMenuOpen((prev) => !prev)}
-            className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-panel-light/60 px-2.5 py-1.5 text-left transition hover:border-primary/40"
+            aria-label={`Account menu for ${user.name}`}
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            className="flex min-h-11 items-center gap-2 rounded-xl border border-white/10 bg-panel-light/60 px-2 py-1.5 text-left transition hover:border-primary/40 sm:min-h-0 sm:gap-2.5 sm:px-2.5"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-accent text-xs font-bold text-text">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-accent text-xs font-bold text-text">
               {getInitials(user.name)}
             </div>
-            <div className="hidden sm:block">
+            <div className="hidden min-w-0 sm:block">
               <p className="max-w-[150px] truncate text-xs font-semibold text-text">
                 {user.name}
               </p>
               <p className="text-[11px] text-muted">{user.role}</p>
             </div>
-            <ChevronDown className="h-4 w-4 text-muted" />
+            <ChevronDown className="h-4 w-4 shrink-0 text-muted" />
           </button>
 
           {menuOpen && (
-            <div className="glass absolute right-0 mt-2 w-60 rounded-2xl p-3 shadow-2xl">
+            <div
+              role="menu"
+              className="glass absolute right-0 mt-2 w-60 max-w-[calc(100vw-2rem)] rounded-2xl p-3 shadow-2xl"
+            >
               <div className="border-b border-white/10 pb-3">
                 <p className="truncate text-sm font-semibold text-text">{user.name}</p>
                 <p className="truncate text-xs text-muted">{user.email}</p>
@@ -158,8 +180,9 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
                 {isMockMode && (
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={handleResetDemo}
-                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-muted transition hover:bg-white/5 hover:text-primary"
+                    className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-muted transition hover:bg-white/5 hover:text-primary sm:min-h-0"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                     <span>Reset demo data</span>
@@ -168,8 +191,9 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
 
                 <button
                   type="button"
+                  role="menuitem"
                   onClick={handleLogout}
-                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-danger transition hover:bg-danger/10"
+                  className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-danger transition hover:bg-danger/10 sm:min-h-0"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span>Logout</span>

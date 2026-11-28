@@ -1,9 +1,8 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
-import { useIsMobile } from '@/hooks/useIsMobile';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { useSceneQuality } from '@/hooks/useSceneQuality';
 import { SceneCanvas } from './SceneCanvas';
 
 export interface AttendanceChartBarItem {
@@ -41,11 +40,19 @@ function ChartSceneContent({
   const elapsedRef = useRef(0);
 
   const barGeometry = useMemo(() => new THREE.BoxGeometry(0.65, 1, 0.65), []);
+
+  useEffect(() => {
+    return () => {
+      barGeometry.dispose();
+    };
+  }, [barGeometry]);
+
   const spacing = isMobile ? 1.25 : 1.55;
   const plateWidth = Math.max(4, data.length * spacing + 1.2);
 
   useFrame((_state, delta) => {
-    elapsedRef.current += delta;
+    const dt = Math.min(delta, 0.05);
+    elapsedRef.current += dt;
 
     for (let i = 0; i < data.length; i++) {
       const targetHeight = Math.max(0.08, (data[i].percentage / 100) * MAX_BAR_HEIGHT);
@@ -59,7 +66,7 @@ function ChartSceneContent({
       if (bar) {
         bar.scale.y = reducedMotion
           ? goal
-          : THREE.MathUtils.lerp(bar.scale.y, goal, Math.min(1, delta * 5.5));
+          : THREE.MathUtils.lerp(bar.scale.y, goal, Math.min(1, dt * 5.5));
         bar.position.y = bar.scale.y * 0.5;
       }
 
@@ -184,12 +191,15 @@ function ChartSceneContent({
  * Interactive 3D Bar Chart of per-course attendance with a 75% threshold guide.
  */
 export function AttendanceChart3D({ data }: AttendanceChart3DProps) {
-  const isMobile = useIsMobile();
-  const reducedMotion = useReducedMotion();
+  const { isMobile, reducedMotion } = useSceneQuality();
 
   return (
-    <div className="h-[260px] w-full overflow-hidden rounded-xl border border-white/10 md:h-[320px]">
-      <SceneCanvas interactive camera={{ position: [0, 2.2, 6.2], fov: 46 }}>
+    <div className="h-[260px] min-h-[260px] w-full overflow-hidden rounded-xl border border-white/10 md:h-[320px] md:min-h-[320px]">
+      <SceneCanvas
+        interactive
+        camera={{ position: [0, 2.2, 6.2], fov: 46 }}
+        perfLabel="Chart3D"
+      >
         <ChartSceneContent
           data={data}
           isMobile={isMobile}

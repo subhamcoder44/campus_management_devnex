@@ -13,6 +13,12 @@
     @apply bg-background font-sans text-text overflow-x-hidden;
   }
 
+  /* Global accessible keyboard focus ring in brand cyan */
+  :focus-visible {
+    outline: 2px solid #4fc3f2;
+    outline-offset: 2px;
+  }
+
   /* Custom thin scrollbar in brand colors */
   ::-webkit-scrollbar {
     width: 6px;
@@ -49,6 +55,11 @@
     @apply bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent;
   }
 
+  /* Safe-area bottom padding for sticky mobile bars */
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
   /* Subtle dark shimmer for loading skeletons */
   .skeleton-shimmer {
     background: linear-gradient(
@@ -71,9 +82,23 @@
   }
 }
 
+/* Respect reduced-motion preferences across transitions and Tailwind animate-* helpers */
 @media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .animate-spin,
+  .animate-ping,
+  .animate-pulse,
+  .animate-bounce,
   .skeleton-shimmer {
-    animation: none;
+    animation: none !important;
   }
 }
 

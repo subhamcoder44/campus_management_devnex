@@ -8,16 +8,17 @@ export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   children: ReactNode;
 }
 
+// High-contrast foreground colors against dark tinted glass panels
 const variantClasses: Record<BadgeVariant, string> = {
-  default: 'bg-panel-light text-muted border-white/15',
-  success: 'bg-success/15 text-success border-success/40',
-  warning: 'bg-warning/15 text-warning border-warning/40',
-  danger: 'bg-danger/15 text-danger border-danger/40',
-  info: 'bg-primary/15 text-primary border-primary/40',
+  default: 'bg-panel-light text-slate-200 border-white/15',
+  success: 'bg-success/15 text-emerald-300 border-success/40',
+  warning: 'bg-warning/15 text-amber-200 border-warning/40',
+  danger: 'bg-danger/15 text-red-300 border-danger/45',
+  info: 'bg-primary/15 text-sky-300 border-primary/40',
 };
 
 /**
- * Compact status/category pill badge.
+ * Compact status/category pill badge with WCAG-AA contrast on dark glass.
  */
 export function Badge({ variant = 'default', children, className, ...props }: BadgeProps) {
   return (

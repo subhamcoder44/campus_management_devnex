@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import {
   AlertTriangle,
@@ -28,17 +28,20 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { CircularProgress } from '@/components/ui/CircularProgress';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { StatCard, type StatAccent } from '@/components/ui/StatCard';
 import { Tabs } from '@/components/ui/Tabs';
 import { TiltCard } from '@/components/ui/TiltCard';
 import { useAuth } from '@/context/AuthContext';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useUnreadNotices } from '@/hooks/useUnreadNotices';
 import { classesNeededForTarget } from '@/lib/attendance';
 import { calculateGrade, formatDate, getGreetingByTime } from '@/lib/utils';
 import type { NoticePriority } from '@/types';
+import { getErrorMessage } from '@/utils/getErrorMessage';
 
 const AttendanceChart3D = lazy(() => import('@/components/three/AttendanceChart3D'));
 
@@ -102,6 +105,7 @@ function DashboardSkeleton() {
  */
 export function StudentDashboard() {
   const { session, user } = useAuth();
+  const isMobile = useIsMobile();
   const reducedMotion = useReducedMotion();
   const studentId = session?.profileId ?? 0;
 
@@ -119,17 +123,20 @@ export function StudentDashboard() {
     queryKey: ['student', 'dashboard', studentId],
     queryFn: () => api.getStudentDashboard(studentId),
     enabled: studentId > 0,
+    placeholderData: keepPreviousData,
   });
 
   const departmentsQuery = useQuery({
     queryKey: ['departments'],
     queryFn: () => api.listDepartments(),
+    placeholderData: keepPreviousData,
   });
 
   const noticesQuery = useQuery({
     queryKey: ['student', 'notices', studentId],
     queryFn: () => api.getNotices('STUDENTS'),
     enabled: studentId > 0,
+    placeholderData: keepPreviousData,
   });
 
   const allNotices = useMemo(() => {
@@ -191,19 +198,11 @@ export function StudentDashboard() {
 
   if (dashboardQuery.isError) {
     return (
-      <Card className="mx-auto max-w-lg text-center">
-        <p className="text-base font-semibold text-danger">Unable to load student dashboard</p>
-        <p className="mt-1 text-sm text-muted">
-          {dashboardQuery.error instanceof Error
-            ? dashboardQuery.error.message
-            : 'Please try again.'}
-        </p>
-        <div className="mt-4 flex justify-center">
-          <Button variant="primary" onClick={() => dashboardQuery.refetch()}>
-            Try again
-          </Button>
-        </div>
-      </Card>
+      <ErrorState
+        title="Unable to load student dashboard"
+        message={getErrorMessage(dashboardQuery.error)}
+        onRetry={() => dashboardQuery.refetch()}
+      />
     );
   }
 
@@ -233,11 +232,13 @@ export function StudentDashboard() {
         className="glass rounded-2xl p-6"
       >
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div>
+          <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
               {greeting}, {firstName}
             </p>
-            <h2 className="mt-1 text-2xl font-bold text-text sm:text-3xl">{student.name}</h2>
+            <h2 className="mt-1 truncate text-2xl font-bold text-text sm:text-3xl">
+              {student.name}
+            </h2>
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -262,9 +263,9 @@ export function StudentDashboard() {
               : 'flex flex-col gap-3 rounded-2xl border border-warning/50 bg-warning/15 p-4 text-warning sm:flex-row sm:items-center sm:justify-between'
           }
         >
-          <div className="flex items-start gap-3">
+          <div className="flex min-w-0 items-start gap-3">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
-            <div>
+            <div className="min-w-0">
               <p className="text-sm font-semibold">
                 Low Attendance Warning ({overallAttendance}%)
               </p>
@@ -355,15 +356,21 @@ export function StudentDashboard() {
               <AttendanceChart3D data={attendanceChartData} />
             </Suspense>
           ) : (
-            <div className="h-[260px] w-full md:h-[320px]">
+            <div className="h-[260px] min-h-[260px] w-full min-w-0 md:h-[320px] md:min-h-[320px]">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={attendanceChartData}
-                  margin={{ top: 16, right: 16, left: -12, bottom: 4 }}
+                  margin={{ top: 16, right: 12, left: isMobile ? 4 : -12, bottom: 4 }}
                 >
                   <CartesianGrid stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3" />
-                  <XAxis dataKey="label" stroke="#9aa0c7" fontSize={12} />
-                  <YAxis domain={[0, 100]} stroke="#9aa0c7" fontSize={12} unit="%" />
+                  <XAxis dataKey="label" stroke="#9aa0c7" fontSize={isMobile ? 10 : 12} />
+                  <YAxis
+                    hide={isMobile}
+                    domain={[0, 100]}
+                    stroke="#9aa0c7"
+                    fontSize={12}
+                    unit="%"
+                  />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: '#0e0f2e',
@@ -430,42 +437,52 @@ export function StudentDashboard() {
         className="grid gap-6 lg:grid-cols-2"
       >
         <Card title="Course progress" subtitle="Attendance and current assessment grade">
-          <div className="space-y-4">
-            {courseAttendance.map((item) => {
-              const markItem = marksSummary.find((m) => m.course.id === item.course.id);
-              const markPct = markItem?.percentage ?? 0;
-              const grade = calculateGrade(markPct);
-              const badgeVariant: BadgeVariant =
-                grade.letter === 'F'
-                  ? 'danger'
-                  : grade.letter === 'C' || grade.letter === 'B'
-                    ? 'warning'
-                    : 'success';
+          {courseAttendance.length === 0 ? (
+            <EmptyState
+              icon={<BookOpen className="h-5 w-5" />}
+              title="No enrolled courses"
+              description="Course progress will appear once you are enrolled in subjects."
+            />
+          ) : (
+            <div className="space-y-4">
+              {courseAttendance.map((item) => {
+                const markItem = marksSummary.find((m) => m.course.id === item.course.id);
+                const markPct = markItem?.percentage ?? 0;
+                const grade = calculateGrade(markPct);
+                const badgeVariant: BadgeVariant =
+                  grade.letter === 'F'
+                    ? 'danger'
+                    : grade.letter === 'C' || grade.letter === 'B'
+                      ? 'warning'
+                      : 'success';
 
-              return (
-                <div
-                  key={item.course.id}
-                  className="rounded-xl border border-white/10 bg-panel-light/50 p-3.5"
-                >
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-semibold text-text">{item.course.name}</p>
-                      <p className="text-xs text-muted">
-                        {item.course.code} &bull; {item.course.credits} Credits
-                      </p>
+                return (
+                  <div
+                    key={item.course.id}
+                    className="rounded-xl border border-white/10 bg-panel-light/50 p-3.5"
+                  >
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-text">
+                          {item.course.name}
+                        </p>
+                        <p className="text-xs text-muted">
+                          {item.course.code} &bull; {item.course.credits} Credits
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="text-xs font-medium text-muted">
+                          Marks: <strong className="text-text">{markPct}%</strong>
+                        </span>
+                        <Badge variant={badgeVariant}>{grade.letter}</Badge>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-medium text-muted">
-                        Marks: <strong className="text-text">{markPct}%</strong>
-                      </span>
-                      <Badge variant={badgeVariant}>{grade.letter}</Badge>
-                    </div>
+                    <ProgressBar value={item.percentage} label="Attendance" />
                   </div>
-                  <ProgressBar value={item.percentage} label="Attendance" />
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </Card>
 
         <Card title="Marks overview" subtitle="Aggregate score percentage per course">
@@ -476,15 +493,21 @@ export function StudentDashboard() {
               description="Exam marks will appear here once faculty upload scores."
             />
           ) : (
-            <div className="h-[280px] w-full">
+            <div className="h-[280px] min-h-[280px] w-full min-w-0">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={marksChartData}
-                  margin={{ top: 16, right: 16, left: -12, bottom: 4 }}
+                  margin={{ top: 16, right: 12, left: isMobile ? 4 : -12, bottom: 4 }}
                 >
                   <CartesianGrid stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3" />
-                  <XAxis dataKey="code" stroke="#9aa0c7" fontSize={12} />
-                  <YAxis domain={[0, 100]} stroke="#9aa0c7" fontSize={12} unit="%" />
+                  <XAxis dataKey="code" stroke="#9aa0c7" fontSize={isMobile ? 10 : 12} />
+                  <YAxis
+                    hide={isMobile}
+                    domain={[0, 100]}
+                    stroke="#9aa0c7"
+                    fontSize={12}
+                    unit="%"
+                  />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: '#0e0f2e',

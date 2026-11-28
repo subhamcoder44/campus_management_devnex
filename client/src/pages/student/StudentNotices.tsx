@@ -1,11 +1,12 @@
 import { Fragment, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Bell, CheckCheck, ChevronDown, Search } from 'lucide-react';
 import { api } from '@/api';
 import { Badge, type BadgeVariant } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { Input } from '@/components/ui/Input';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useAuth } from '@/context/AuthContext';
@@ -14,6 +15,7 @@ import { useUnreadNotices } from '@/hooks/useUnreadNotices';
 import { cn } from '@/lib/cn';
 import { formatDateTime, formatRelativeTime } from '@/lib/utils';
 import type { NoticePriority } from '@/types';
+import { getErrorMessage } from '@/utils/getErrorMessage';
 
 type PriorityFilter = 'ALL' | NoticePriority;
 
@@ -84,6 +86,7 @@ export function StudentNotices() {
     queryKey: ['student', 'notices', studentId],
     queryFn: () => api.getNotices('STUDENTS'),
     enabled: studentId > 0,
+    placeholderData: keepPreviousData,
   });
 
   // Hide expired notices
@@ -132,19 +135,11 @@ export function StudentNotices() {
 
   if (noticesQuery.isError) {
     return (
-      <Card className="mx-auto max-w-lg text-center">
-        <p className="text-base font-semibold text-danger">Unable to load notices</p>
-        <p className="mt-1 text-sm text-muted">
-          {noticesQuery.error instanceof Error
-            ? noticesQuery.error.message
-            : 'Please try again.'}
-        </p>
-        <div className="mt-4 flex justify-center">
-          <Button variant="primary" onClick={() => noticesQuery.refetch()}>
-            Try again
-          </Button>
-        </div>
-      </Card>
+      <ErrorState
+        title="Unable to load notices"
+        message={getErrorMessage(noticesQuery.error)}
+        onRetry={() => noticesQuery.refetch()}
+      />
     );
   }
 
@@ -163,7 +158,7 @@ export function StudentNotices() {
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-nowrap items-center gap-2 overflow-x-auto snap-x snap-mandatory pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
             {(['ALL', 'NORMAL', 'IMPORTANT', 'URGENT'] as PriorityFilter[]).map((priority) => (
               <button
                 key={priority}
@@ -171,7 +166,7 @@ export function StudentNotices() {
                 aria-pressed={priorityFilter === priority}
                 onClick={() => setPriorityFilter(priority)}
                 className={cn(
-                  'rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
+                  'min-h-11 shrink-0 snap-start whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-semibold transition sm:min-h-0',
                   priorityFilter === priority
                     ? 'border-primary bg-primary/20 text-primary'
                     : 'border-white/10 bg-panel-light/50 text-muted hover:text-text'
@@ -186,7 +181,7 @@ export function StudentNotices() {
               aria-pressed={unreadOnly}
               onClick={() => setUnreadOnly((prev) => !prev)}
               className={cn(
-                'rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
+                'min-h-11 shrink-0 snap-start whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-semibold transition sm:min-h-0',
                 unreadOnly
                   ? 'border-primary bg-primary/20 text-primary'
                   : 'border-white/10 bg-panel-light/50 text-muted hover:text-text'
@@ -249,7 +244,7 @@ export function StudentNotices() {
                   className="w-full p-5 text-left transition hover:bg-white/[0.03] focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary/50"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
                       {!read && (
                         <span
                           aria-label="Unread notice"

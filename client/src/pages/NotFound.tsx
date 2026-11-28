@@ -1,12 +1,16 @@
+import { lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
-import { HeroScene } from '@/components/three/HeroScene';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+
+const HeroScene = lazy(() => import('@/components/three/HeroScene'));
 
 export function NotFound() {
   return (
     <main className="relative flex min-h-screen items-center justify-center px-4">
-      <HeroScene className="opacity-35" />
+      <Suspense fallback={null}>
+        <HeroScene className="opacity-35" />
+      </Suspense>
       <Card className="max-w-md text-center">
         <p className="text-sm font-semibold uppercase tracking-widest text-primary">404</p>
         <h1 className="mt-2 text-2xl font-bold text-text">Page Not Found</h1>

@@ -1,7 +1,9 @@
 import { lazy, Suspense } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Outlet, Route, Routes } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
-import { Spinner } from '@/components/ui/Spinner';
+import { PageTransition } from '@/components/layout/PageTransition';
+import { RouteFallback } from '@/components/layout/RouteFallback';
+import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { ProtectedRoute } from './ProtectedRoute';
 
 // Lazy-loaded pages for route-level code splitting
@@ -30,57 +32,93 @@ const AdminFaculty = lazy(() => import('@/pages/admin/AdminFaculty'));
 const AdminCourses = lazy(() => import('@/pages/admin/AdminCourses'));
 const AdminNotices = lazy(() => import('@/pages/admin/AdminNotices'));
 
-function PageLoader() {
+function RouteGroupBoundary() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background">
-      <Spinner size="lg" />
-    </div>
+    <ErrorBoundary>
+      <Outlet />
+    </ErrorBoundary>
   );
 }
 
 export function AppRoutes() {
   return (
-    <Suspense fallback={<PageLoader />}>
+    <Suspense fallback={<RouteFallback />}>
       <Routes>
         {/* Public routes */}
-        <Route path="/" element={<Home />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/forbidden" element={<Forbidden />} />
+        <Route element={<RouteGroupBoundary />}>
+          <Route
+            path="/"
+            element={
+              <PageTransition>
+                <Home />
+              </PageTransition>
+            }
+          />
+          <Route
+            path="/login"
+            element={
+              <PageTransition>
+                <Login />
+              </PageTransition>
+            }
+          />
+          <Route
+            path="/forbidden"
+            element={
+              <PageTransition>
+                <Forbidden />
+              </PageTransition>
+            }
+          />
+        </Route>
 
         {/* Student routes */}
-        <Route element={<ProtectedRoute allowedRoles={['STUDENT']} />}>
-          <Route path="/student" element={<AppLayout />}>
-            <Route index element={<StudentDashboard />} />
-            <Route path="attendance" element={<StudentAttendance />} />
-            <Route path="results" element={<StudentResults />} />
-            <Route path="notices" element={<StudentNotices />} />
+        <Route element={<RouteGroupBoundary />}>
+          <Route element={<ProtectedRoute allowedRoles={['STUDENT']} />}>
+            <Route path="/student" element={<AppLayout />}>
+              <Route index element={<StudentDashboard />} />
+              <Route path="attendance" element={<StudentAttendance />} />
+              <Route path="results" element={<StudentResults />} />
+              <Route path="notices" element={<StudentNotices />} />
+            </Route>
           </Route>
         </Route>
 
         {/* Faculty routes */}
-        <Route element={<ProtectedRoute allowedRoles={['FACULTY']} />}>
-          <Route path="/faculty" element={<AppLayout />}>
-            <Route index element={<FacultyDashboard />} />
-            <Route path="courses" element={<FacultyCourses />} />
-            <Route path="attendance" element={<FacultyAttendance />} />
-            <Route path="marks" element={<FacultyMarks />} />
-            <Route path="notices" element={<FacultyNotices />} />
+        <Route element={<RouteGroupBoundary />}>
+          <Route element={<ProtectedRoute allowedRoles={['FACULTY']} />}>
+            <Route path="/faculty" element={<AppLayout />}>
+              <Route index element={<FacultyDashboard />} />
+              <Route path="courses" element={<FacultyCourses />} />
+              <Route path="attendance" element={<FacultyAttendance />} />
+              <Route path="marks" element={<FacultyMarks />} />
+              <Route path="notices" element={<FacultyNotices />} />
+            </Route>
           </Route>
         </Route>
 
         {/* Admin routes */}
-        <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
-          <Route path="/admin" element={<AppLayout />}>
-            <Route index element={<AdminDashboard />} />
-            <Route path="students" element={<AdminStudents />} />
-            <Route path="faculty" element={<AdminFaculty />} />
-            <Route path="courses" element={<AdminCourses />} />
-            <Route path="notices" element={<AdminNotices />} />
+        <Route element={<RouteGroupBoundary />}>
+          <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
+            <Route path="/admin" element={<AppLayout />}>
+              <Route index element={<AdminDashboard />} />
+              <Route path="students" element={<AdminStudents />} />
+              <Route path="faculty" element={<AdminFaculty />} />
+              <Route path="courses" element={<AdminCourses />} />
+              <Route path="notices" element={<AdminNotices />} />
+            </Route>
           </Route>
         </Route>
 
         {/* Catch-all 404 */}
-        <Route path="*" element={<NotFound />} />
+        <Route
+          path="*"
+          element={
+            <PageTransition>
+              <NotFound />
+            </PageTransition>
+          }
+        />
       </Routes>
     </Suspense>
   );

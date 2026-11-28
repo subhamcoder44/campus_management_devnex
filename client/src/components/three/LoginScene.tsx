@@ -1,15 +1,16 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Points, PointMaterial, RoundedBox } from '@react-three/drei';
+import { RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
-import { useIsMobile } from '@/hooks/useIsMobile';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { useSceneQuality } from '@/hooks/useSceneQuality';
 import type { Role } from '@/types';
 import { SceneCanvas } from './SceneCanvas';
 
 export interface LoginSceneProps {
   role: Role | null;
 }
+
+const BASE_PARTICLE_COUNT = 480;
 
 const ROLE_COLORS: Record<'IDLE' | Role, THREE.Color> = {
   IDLE: new THREE.Color('#4fc3f2'),
@@ -18,9 +19,31 @@ const ROLE_COLORS: Record<'IDLE' | Role, THREE.Color> = {
   ADMIN: new THREE.Color('#7c8ff8'),
 };
 
+function updateRoleGroup(
+  group: THREE.Group | null,
+  active: boolean,
+  scaleSpeed: number,
+  dt: number,
+  elapsedTime: number,
+  reducedMotion: boolean
+) {
+  if (!group) return;
+  const targetScale = active ? 1 : 0;
+  const next = reducedMotion
+    ? targetScale
+    : THREE.MathUtils.lerp(group.scale.x, targetScale, scaleSpeed);
+  group.scale.setScalar(next);
+  group.visible = next > 0.01;
+
+  if (!reducedMotion && active) {
+    group.rotation.y += dt * 0.32;
+    group.rotation.x = Math.sin(elapsedTime * 0.6) * 0.14;
+  }
+}
+
 function LoginSceneContent({ role }: LoginSceneProps) {
-  const isMobile = useIsMobile();
-  const reducedMotion = useReducedMotion();
+  const { reducedMotion, particleCount } = useSceneQuality();
+  const count = particleCount(BASE_PARTICLE_COUNT);
 
   const idleRef = useRef<THREE.Group>(null);
   const studentRef = useRef<THREE.Group>(null);
@@ -31,49 +54,59 @@ function LoginSceneContent({ role }: LoginSceneProps) {
   const particlesRef = useRef<THREE.Points>(null);
   const accentLightRef = useRef<THREE.PointLight>(null);
 
-  const particleCount = isMobile ? 220 : 480;
-  const particlePositions = useMemo(() => {
-    const arr = new Float32Array(particleCount * 3);
-    for (let i = 0; i < particleCount; i++) {
+  const lookOrigin = useMemo(() => new THREE.Vector3(0, 0, 0), []);
+  const cameraTarget = useMemo(() => new THREE.Vector3(0, 0, 5.4), []);
+
+  const particleGeometry = useMemo(() => {
+    const arr = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
       const i3 = i * 3;
       arr[i3] = (Math.random() - 0.5) * 12;
       arr[i3 + 1] = (Math.random() - 0.5) * 9;
       arr[i3 + 2] = (Math.random() - 0.5) * 8;
     }
-    return arr;
-  }, [particleCount]);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+    return geo;
+  }, [count]);
+
+  useEffect(() => {
+    return () => {
+      particleGeometry.dispose();
+    };
+  }, [particleGeometry]);
 
   useFrame((state, delta) => {
-    const scaleSpeed = reducedMotion ? 1 : Math.min(1, delta * 7);
+    const dt = Math.min(delta, 0.05);
+    const scaleSpeed = reducedMotion ? 1 : Math.min(1, dt * 7);
+    const elapsed = state.clock.elapsedTime;
 
-    const groups: Array<{ ref: React.RefObject<THREE.Group>; active: boolean }> = [
-      { ref: idleRef, active: role === null },
-      { ref: studentRef, active: role === 'STUDENT' },
-      { ref: facultyRef, active: role === 'FACULTY' },
-      { ref: adminRef, active: role === 'ADMIN' },
-    ];
-
-    for (const item of groups) {
-      const g = item.ref.current;
-      if (!g) continue;
-      const targetScale = item.active ? 1 : 0;
-      const next = THREE.MathUtils.lerp(g.scale.x, targetScale, scaleSpeed);
-      g.scale.setScalar(next);
-      g.visible = next > 0.01;
-
-      if (!reducedMotion && item.active) {
-        g.rotation.y += delta * 0.32;
-        g.rotation.x = Math.sin(state.clock.elapsedTime * 0.6) * 0.14;
-      }
-    }
+    updateRoleGroup(idleRef.current, role === null, scaleSpeed, dt, elapsed, reducedMotion);
+    updateRoleGroup(
+      studentRef.current,
+      role === 'STUDENT',
+      scaleSpeed,
+      dt,
+      elapsed,
+      reducedMotion
+    );
+    updateRoleGroup(
+      facultyRef.current,
+      role === 'FACULTY',
+      scaleSpeed,
+      dt,
+      elapsed,
+      reducedMotion
+    );
+    updateRoleGroup(adminRef.current, role === 'ADMIN', scaleSpeed, dt, elapsed, reducedMotion);
 
     if (!reducedMotion && role === 'ADMIN') {
-      if (adminRing1Ref.current) adminRing1Ref.current.rotation.z += delta * 0.7;
-      if (adminRing2Ref.current) adminRing2Ref.current.rotation.x -= delta * 0.65;
+      if (adminRing1Ref.current) adminRing1Ref.current.rotation.z += dt * 0.7;
+      if (adminRing2Ref.current) adminRing2Ref.current.rotation.x -= dt * 0.65;
     }
 
     if (!reducedMotion && particlesRef.current) {
-      particlesRef.current.rotation.y += delta * 0.04;
+      particlesRef.current.rotation.y += dt * 0.04;
     }
 
     // Lerp accent light color smoothly between roles
@@ -82,21 +115,14 @@ function LoginSceneContent({ role }: LoginSceneProps) {
       accentLightRef.current.color.lerp(targetColor, scaleSpeed);
     }
 
-    // Subtle mouse follow on camera
-    if (!reducedMotion) {
-      const targetX = state.pointer.x * 0.55;
-      const targetY = state.pointer.y * 0.35;
-      state.camera.position.x = THREE.MathUtils.lerp(
-        state.camera.position.x,
-        targetX,
-        0.05
-      );
-      state.camera.position.y = THREE.MathUtils.lerp(
-        state.camera.position.y,
-        targetY,
-        0.05
-      );
-      state.camera.lookAt(0, 0, 0);
+    // Subtle mouse follow on camera (static pose under reduced motion)
+    if (reducedMotion) {
+      state.camera.position.set(0, 0, 5.4);
+      state.camera.lookAt(lookOrigin);
+    } else {
+      cameraTarget.set(state.pointer.x * 0.55, state.pointer.y * 0.35, 5.4);
+      state.camera.position.lerp(cameraTarget, Math.min(1, dt * 3));
+      state.camera.lookAt(lookOrigin);
     }
   });
 
@@ -215,13 +241,8 @@ function LoginSceneContent({ role }: LoginSceneProps) {
       </group>
 
       {/* Ambient particles */}
-      <Points
-        ref={particlesRef}
-        positions={particlePositions}
-        stride={3}
-        frustumCulled={false}
-      >
-        <PointMaterial
+      <points ref={particlesRef} geometry={particleGeometry} frustumCulled={false}>
+        <pointsMaterial
           transparent
           color="#4fc3f2"
           size={0.045}
@@ -229,7 +250,7 @@ function LoginSceneContent({ role }: LoginSceneProps) {
           depthWrite={false}
           opacity={0.7}
         />
-      </Points>
+      </points>
     </>
   );
 }
@@ -239,7 +260,7 @@ function LoginSceneContent({ role }: LoginSceneProps) {
  */
 export function LoginScene({ role }: LoginSceneProps) {
   return (
-    <SceneCanvas interactive camera={{ position: [0, 0, 5.4], fov: 50 }}>
+    <SceneCanvas interactive camera={{ position: [0, 0, 5.4], fov: 50 }} perfLabel="Login">
       <LoginSceneContent role={role} />
     </SceneCanvas>
   );

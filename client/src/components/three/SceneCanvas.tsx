@@ -1,6 +1,7 @@
 import {
   Component,
   Suspense,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -8,15 +9,17 @@ import {
   type ErrorInfo,
   type ReactNode,
 } from 'react';
-import { Canvas } from '@react-three/fiber';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { Canvas, type RootState } from '@react-three/fiber';
+import { useSceneQuality } from '@/hooks/useSceneQuality';
 import { cn } from '@/lib/cn';
+import { isPerfBadgeEnabled, PerfBadge, PerfProbe } from './PerfBadge';
 
 export interface SceneCanvasProps {
   children: ReactNode;
   className?: string;
   camera?: ComponentProps<typeof Canvas>['camera'];
   interactive?: boolean;
+  perfLabel?: string;
 }
 
 interface ErrorBoundaryState {
@@ -59,7 +62,7 @@ function checkWebGLSupport(): boolean {
 }
 
 /**
- * Pure CSS radial-glow fallback shown when WebGL is unavailable or loading.
+ * Pure CSS radial-glow fallback shown when WebGL is unavailable, lost, or loading.
  */
 function SceneCssFallback({ className }: { className?: string }) {
   return (
@@ -76,20 +79,25 @@ function SceneCssFallback({ className }: { className?: string }) {
 
 /**
  * Shared performance-aware wrapper around React Three Fiber's Canvas:
- * - Caps DPR at [1, 1.75]
- * - Pauses rendering when tab is hidden or canvas scrolls off-screen
- * - Falls back cleanly to CSS glow if WebGL is unsupported or fails
+ * - Uses useSceneQuality for responsive DPR capping ([1, 1.5] mobile / [1, 2] desktop)
+ * - Pauses rendering (frameloop="never") when tab is hidden or canvas scrolls off-screen
+ * - Handles webglcontextlost gracefully by switching to the CSS glow fallback
  */
 export function SceneCanvas({
   children,
   className,
   camera = { position: [0, 0, 6], fov: 55 },
   interactive = false,
+  perfLabel,
 }: SceneCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const reducedMotion = useReducedMotion();
+  const canvasElRef = useRef<HTMLCanvasElement | null>(null);
+  const perfTextRef = useRef<HTMLSpanElement | null>(null);
 
+  const { dpr } = useSceneQuality();
+  const [showPerf] = useState<boolean>(() => isPerfBadgeEnabled());
   const [webGLSupported] = useState<boolean>(() => checkWebGLSupport());
+  const [contextLost, setContextLost] = useState<boolean>(false);
   const [isTabVisible, setIsTabVisible] = useState<boolean>(() =>
     typeof document === 'undefined' ? true : document.visibilityState === 'visible'
   );
@@ -118,13 +126,35 @@ export function SceneCanvas({
     return () => observer.disconnect();
   }, []);
 
-  const isActive = isTabVisible && isInView;
-  const frameloop: 'always' | 'demand' | 'never' = !isActive
-    ? 'never'
-    : reducedMotion
-      ? 'demand'
-      : 'always';
+  const handleContextLost = useCallback((event: Event) => {
+    event.preventDefault();
+    console.warn('WebGL context lost; switching to CSS glow fallback.');
+    setContextLost(true);
+  }, []);
 
+  const handleCreated = useCallback(
+    ({ gl }: RootState) => {
+      const domEl = gl.domElement;
+      if (canvasElRef.current && canvasElRef.current !== domEl) {
+        canvasElRef.current.removeEventListener('webglcontextlost', handleContextLost);
+      }
+      canvasElRef.current = domEl;
+      domEl.addEventListener('webglcontextlost', handleContextLost);
+    },
+    [handleContextLost]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (canvasElRef.current) {
+        canvasElRef.current.removeEventListener('webglcontextlost', handleContextLost);
+        canvasElRef.current = null;
+      }
+    };
+  }, [handleContextLost]);
+
+  const isActive = isTabVisible && isInView;
+  const frameloop: 'always' | 'never' = isActive ? 'always' : 'never';
   const fallback = <SceneCssFallback />;
 
   return (
@@ -137,15 +167,16 @@ export function SceneCanvas({
         className
       )}
     >
-      {!webGLSupported ? (
+      {!webGLSupported || contextLost ? (
         fallback
       ) : (
         <WebGLErrorBoundary fallback={fallback}>
           <Suspense fallback={fallback}>
             <Canvas
-              dpr={[1, 1.75]}
+              dpr={dpr}
               frameloop={frameloop}
               camera={camera}
+              onCreated={handleCreated}
               gl={{
                 antialias: true,
                 powerPreference: 'high-performance',
@@ -153,7 +184,13 @@ export function SceneCanvas({
               }}
             >
               {children}
+              {import.meta.env.DEV && showPerf && (
+                <PerfProbe targetRef={perfTextRef} label={perfLabel} />
+              )}
             </Canvas>
+            {import.meta.env.DEV && showPerf && isActive && (
+              <PerfBadge textRef={perfTextRef} label={perfLabel} />
+            )}
           </Suspense>
         </WebGLErrorBoundary>
       )}
