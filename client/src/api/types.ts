@@ -2,19 +2,27 @@ import type {
   AdminStats,
   AttendanceEntryInput,
   AttendanceRecord,
+  AuditEntry,
   AuthSession,
+  BulkEnrollFilter,
+  CascadeCounts,
   Course,
+  CourseAttendanceHistoryItem,
+  CourseStudentOverview,
   CreateCourseInput,
   CreateFacultyInput,
   CreateNoticeInput,
   CreateStudentInput,
   Department,
   ExamType,
+  FacultyDashboardData,
   FacultyProfile,
+  ImportStudentsResult,
   MarkEntryInput,
   MarkRecord,
   Notice,
   NoticeAudience,
+  SaveMetadata,
   StudentDashboardData,
   StudentProfile,
   UpdateCourseInput,
@@ -39,15 +47,20 @@ export interface ApiClient {
   getNotices(audience?: NoticeAudience): Promise<Notice[]>;
 
   // FACULTY
+  getFacultyDashboard(facultyId: number): Promise<FacultyDashboardData>;
   getFacultyCourses(facultyId: number): Promise<Course[]>;
   getCourseStudents(courseId: number): Promise<StudentProfile[]>;
+  getCourseOverview(courseId: number): Promise<CourseStudentOverview[]>;
   getCourseAttendance(courseId: number, date: string): Promise<AttendanceRecord[]>;
+  getCourseAttendanceHistory(courseId: number): Promise<CourseAttendanceHistoryItem[]>;
+  getCourseAttendanceMeta(courseId: number, date: string): Promise<SaveMetadata | null>;
   saveCourseAttendance(
     courseId: number,
     date: string,
     records: AttendanceEntryInput[]
   ): Promise<void>;
   getCourseMarks(courseId: number, examType: ExamType): Promise<MarkRecord[]>;
+  getCourseMarksMeta(courseId: number, examType: ExamType): Promise<SaveMetadata | null>;
   saveCourseMarks(
     courseId: number,
     examType: ExamType,
@@ -78,4 +91,16 @@ export interface ApiClient {
   deleteNotice(id: number): Promise<void>;
 
   listDepartments(): Promise<Department[]>;
+
+  setUserActive(userId: number, isActive: boolean): Promise<void>;
+  resetUserPassword(userId: number): Promise<{ temporaryPassword: string }>;
+  getCourseEnrollments(courseId: number): Promise<StudentProfile[]>;
+  setCourseEnrollments(courseId: number, studentIds: number[]): Promise<void>;
+  bulkEnroll(courseId: number, filter: BulkEnrollFilter): Promise<{ added: number }>;
+  importStudents(rows: CreateStudentInput[]): Promise<ImportStudentsResult>;
+  listAuditLog(params?: { limit?: number; entity?: string }): Promise<AuditEntry[]>;
+  getCascadeCounts(
+    entity: 'student' | 'course' | 'faculty',
+    id: number
+  ): Promise<CascadeCounts>;
 }

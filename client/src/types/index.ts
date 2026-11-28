@@ -35,6 +35,9 @@ export interface StudentProfile {
   guardianName?: string;
   address?: string;
   dateOfBirth?: string;
+  isActive?: boolean;
+  attendancePercentage?: number;
+  coursesCount?: number;
 }
 
 export interface FacultyProfile {
@@ -46,6 +49,9 @@ export interface FacultyProfile {
   departmentId: number;
   designation: string;
   phone?: string;
+  isActive?: boolean;
+  coursesCount?: number;
+  studentsTaught?: number;
 }
 
 export interface Course {
@@ -56,6 +62,8 @@ export interface Course {
   semester: number;
   departmentId: number;
   facultyId?: number;
+  enrolledCount?: number;
+  avgAttendance?: number;
 }
 
 export interface Enrollment {
@@ -90,6 +98,7 @@ export interface Notice {
   priority: NoticePriority;
   postedByName: string;
   createdAt: string; // ISO string
+  publishAt?: string;
   expiresAt?: string;
 }
 
@@ -134,6 +143,12 @@ export interface AdminStats {
   noticesCount: number;
   attendanceByDepartment: Array<{ department: string; percentage: number }>;
   studentsBySemester: Array<{ semester: number; count: number }>;
+  attendanceTrend: Array<{ date: string; percentage: number }>;
+  lowAttendanceCount: number;
+  unassignedCourses: number;
+  studentsWithoutCourses: number;
+  expiredNotices: number;
+  recentActivity: AuditEntry[];
 }
 
 // ============================================================================
@@ -187,6 +202,7 @@ export interface CreateNoticeInput {
   audience: NoticeAudience;
   priority: NoticePriority;
   postedByName?: string;
+  publishAt?: string;
   expiresAt?: string;
 }
 
@@ -201,4 +217,101 @@ export interface MarkEntryInput {
   studentId: number;
   marksObtained: number;
   remarks?: string;
+}
+
+// ============================================================================
+// Faculty Dashboard, Course Overview & Audit Types
+// ============================================================================
+
+export interface AuditLogEntry {
+  id: number;
+  userId: number;
+  action: 'CREATE' | 'UPDATE' | 'DELETE';
+  entity: 'Attendance' | 'Mark' | string;
+  entityId?: number;
+  details: string;
+  createdAt: string;
+}
+
+export interface AuditEntry {
+  id: number;
+  userId: number;
+  userName: string;
+  action: 'CREATE' | 'UPDATE' | 'DELETE';
+  entity: string;
+  entityId?: number;
+  details: string;
+  createdAt: string;
+}
+
+export interface BulkEnrollFilter {
+  departmentId?: number;
+  semester?: number;
+}
+
+export interface ImportStudentsResult {
+  created: number;
+  skipped: Array<{ row: number; reason: string }>;
+}
+
+export interface CascadeCounts {
+  enrollments: number;
+  attendance: number;
+  marks: number;
+  courses: number;
+}
+
+export interface SaveMetadata {
+  lastUpdatedAt: string;
+  lastUpdatedBy: string;
+}
+
+export interface FacultyCourseStat {
+  course: Course;
+  studentCount: number;
+  avgAttendance: number;
+  avgMarksPercentage: number;
+}
+
+export interface PendingMarksItem {
+  course: Course;
+  examType: ExamType;
+  missingCount: number;
+}
+
+export interface AtRiskStudentItem {
+  student: StudentProfile;
+  course: Course;
+  attendancePercentage: number;
+}
+
+export interface MarksDistributionBucket {
+  range: string;
+  count: number;
+}
+
+export interface FacultyDashboardData {
+  faculty: FacultyProfile;
+  totalCourses: number;
+  totalStudents: number;
+  avgAttendance: number;
+  pendingAttendanceToday: Array<{ course: Course }>;
+  pendingMarks: PendingMarksItem[];
+  courseStats: FacultyCourseStat[];
+  atRiskStudents: AtRiskStudentItem[];
+  marksDistribution: MarksDistributionBucket[];
+}
+
+export interface CourseAttendanceHistoryItem {
+  date: string;
+  present: number;
+  absent: number;
+  late: number;
+  total: number;
+}
+
+export interface CourseStudentOverview {
+  student: StudentProfile;
+  attendancePercentage: number;
+  avgMarksPercentage: number;
 }

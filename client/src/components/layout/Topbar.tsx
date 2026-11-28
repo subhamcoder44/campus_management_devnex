@@ -44,7 +44,7 @@ function getRoleBadgeVariant(role: Role): BadgeVariant {
 }
 
 /**
- * Top bar showing current page title, unread notice bell badge, and user menu.
+ * Top bar showing current page title, notice bell badge, and user menu.
  */
 export function Topbar({ onOpenMobileMenu, menuButtonRef }: TopbarProps) {
   const { user, logout } = useAuth();
@@ -57,17 +57,26 @@ export function Topbar({ onOpenMobileMenu, menuButtonRef }: TopbarProps) {
 
   const { data: notices = [], isError: noticesError } = useQuery({
     queryKey: ['topbar-notices', user?.role],
-    queryFn: () => api.getNotices(audience),
+    queryFn: () => (user?.role === 'ADMIN' ? api.listNotices() : api.getNotices(audience)),
     enabled: Boolean(user),
     placeholderData: keepPreviousData,
   });
 
   const activeNotices = useMemo(() => {
     const now = Date.now();
-    return notices.filter(
-      (n) => !n.expiresAt || new Date(n.expiresAt).getTime() >= now
-    );
+    return notices.filter((n) => {
+      if (n.publishAt && new Date(n.publishAt).getTime() > now) return false;
+      if (n.expiresAt && new Date(n.expiresAt).getTime() < now) return false;
+      return true;
+    });
   }, [notices]);
+
+  const adminLast7DaysCount = useMemo(() => {
+    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    return activeNotices.filter(
+      (n) => new Date(n.createdAt).getTime() >= sevenDaysAgo
+    ).length;
+  }, [activeNotices]);
 
   const { unreadCount } = useUnreadNotices(activeNotices, user?.id);
 
@@ -94,7 +103,7 @@ export function Topbar({ onOpenMobileMenu, menuButtonRef }: TopbarProps) {
 
   const pageTitle = getPageTitle(user.role, location.pathname);
   const noticesPath = getNoticePathForRole(user.role);
-  const bellCount = user.role === 'STUDENT' ? unreadCount : activeNotices.length;
+  const bellCount = user.role === 'ADMIN' ? adminLast7DaysCount : unreadCount;
 
   const handleLogout = async () => {
     setMenuOpen(false);
@@ -129,7 +138,9 @@ export function Topbar({ onOpenMobileMenu, menuButtonRef }: TopbarProps) {
           aria-label={
             noticesError
               ? 'View notices (could not refresh count)'
-              : `View notices (${bellCount} unread)`
+              : user.role === 'ADMIN'
+                ? `View notices (${bellCount} posted in last 7 days)`
+                : `View notices (${bellCount} unread)`
           }
           className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-white/10 bg-panel-light/60 p-2 text-muted transition hover:border-primary/40 hover:text-primary sm:min-h-0 sm:min-w-0"
         >

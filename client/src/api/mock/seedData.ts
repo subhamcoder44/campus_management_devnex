@@ -1,6 +1,7 @@
 import type {
   AttendanceRecord,
   AttendanceStatus,
+  AuditLogEntry,
   Course,
   Department,
   Enrollment,
@@ -8,6 +9,7 @@ import type {
   FacultyProfile,
   MarkRecord,
   Notice,
+  SaveMetadata,
   StudentProfile,
   User,
 } from '@/types';
@@ -23,6 +25,9 @@ export interface MockDatabase {
   attendance: AttendanceRecord[];
   marks: MarkRecord[];
   notices: Notice[];
+  auditLogs: AuditLogEntry[];
+  attendanceMeta: Record<string, SaveMetadata>;
+  marksMeta: Record<string, SaveMetadata>;
 }
 
 /**
@@ -465,5 +470,8 @@ export function createSeedDatabase(): MockDatabase {
     attendance,
     marks,
     notices,
+    auditLogs: [],
+    attendanceMeta: {},
+    marksMeta: {},
   };
 }

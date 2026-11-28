@@ -21,6 +21,7 @@ import { useAuth } from '@/context/AuthContext';
 import { classesCanMiss, classesNeededForTarget } from '@/lib/attendance';
 import { cn } from '@/lib/cn';
 import { calcAttendancePercentage, formatDate } from '@/lib/utils';
+import { downloadCsv } from '@/lib/csv';
 import type { AttendanceRecord, AttendanceStatus } from '@/types';
 import { getErrorMessage } from '@/utils/getErrorMessage';
 
@@ -43,13 +44,6 @@ function getLastWeekdays(count: number, referenceDate?: string): string[] {
     base.setUTCDate(base.getUTCDate() - 1);
   }
   return dates.reverse();
-}
-
-function escapeCsvCell(value: string): string {
-  if (/[",\n]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
-  }
-  return value;
 }
 
 function getStatusBadgeVariant(status: AttendanceStatus): BadgeVariant {
@@ -203,27 +197,16 @@ export function StudentAttendance() {
   };
 
   const handleDownloadCsv = () => {
-    const headers = ['Date', 'Course Code', 'Course Name', 'Status'];
     const rows = tableRecords.map((rec) => {
       const course = courseMap.get(rec.courseId);
-      return [
-        escapeCsvCell(rec.date),
-        escapeCsvCell(course?.code ?? `C-${rec.courseId}`),
-        escapeCsvCell(course?.name ?? 'Unknown Course'),
-        escapeCsvCell(rec.status),
-      ].join(',');
+      return {
+        Date: rec.date,
+        'Course Code': course?.code ?? `C-${rec.courseId}`,
+        'Course Name': course?.name ?? 'Unknown Course',
+        Status: rec.status,
+      };
     });
-
-    const csvContent = [headers.join(','), ...rows].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'attendance-records.csv';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadCsv('attendance-records.csv', rows);
   };
 
   if (dashboardQuery.isLoading || attendanceQuery.isLoading) {
