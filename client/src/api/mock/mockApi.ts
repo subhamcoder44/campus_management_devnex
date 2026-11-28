@@ -1,25 +1,35 @@
+import { todayStr } from '@/lib/dates';
 import { calcAttendancePercentage, calculateGrade } from '@/lib/utils';
 import type { ApiClient } from '@/api/types';
 import { getDb, saveDb } from './db';
+import type { MockDatabase } from './seedData';
 import type {
   AdminStats,
+  AtRiskStudentItem,
   AttendanceEntryInput,
   AttendanceRecord,
   AuthSession,
   Course,
+  CourseAttendanceHistoryItem,
   CourseAttendanceSummary,
   CourseMarksSummary,
+  CourseStudentOverview,
   CreateCourseInput,
   CreateFacultyInput,
   CreateNoticeInput,
   CreateStudentInput,
   Department,
   ExamType,
+  FacultyCourseStat,
+  FacultyDashboardData,
   FacultyProfile,
   MarkEntryInput,
   MarkRecord,
+  MarksDistributionBucket,
   Notice,
   NoticeAudience,
+  PendingMarksItem,
+  SaveMetadata,
   StudentDashboardData,
   StudentProfile,
   UpdateCourseInput,
@@ -48,6 +58,33 @@ function computeAttendancePercentage(records: AttendanceRecord[]): number {
   const present = records.filter((r) => r.status === 'PRESENT').length;
   const late = records.filter((r) => r.status === 'LATE').length;
   return calcAttendancePercentage(present, late, records.length);
+}
+
+function getCurrentSession(): AuthSession | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem('sms_session');
+    return raw ? (JSON.parse(raw) as AuthSession) : null;
+  } catch {
+    return null;
+  }
+}
+
+function assertFacultyCourseOwnership(db: MockDatabase, courseId: number): Course {
+  const course = db.courses.find((c) => c.id === courseId);
+  if (!course) {
+    throw new Error('Course not found');
+  }
+
+  const session = getCurrentSession();
+  if (session?.user.role === 'FACULTY' && course.facultyId !== session.profileId) {
+    throw new Error('Forbidden: this course is not assigned to you');
+  }
+  if (session?.user.role === 'STUDENT') {
+    throw new Error('Forbidden: faculty access required');
+  }
+
+  return course;
 }
 
 export const mockApi: ApiClient = {
@@ -196,25 +233,212 @@ export const mockApi: ApiClient = {
   // ==========================================================================
   // FACULTY
   // ==========================================================================
+  async getFacultyDashboard(facultyId: number): Promise<FacultyDashboardData> {
+    await delay();
+    const db = getDb();
+    const session = getCurrentSession();
+    if (session?.user.role === 'FACULTY' && session.profileId !== facultyId) {
+      throw new Error('Forbidden: cannot access another faculty dashboard');
+    }
+
+    const faculty = db.faculty.find((f) => f.id === facultyId);
+    if (!faculty) {
+      throw new Error('Faculty profile not found');
+    }
+
+    const assignedCourses = db.courses.filter((c) => c.facultyId === facultyId);
+    const assignedCourseIds = new Set(assignedCourses.map((c) => c.id));
+    const uniqueStudentIds = new Set<number>();
+
+    const courseStats: FacultyCourseStat[] = [];
+    const pendingAttendanceToday: Array<{ course: Course }> = [];
+    const pendingMarks: PendingMarksItem[] = [];
+    const atRiskStudents: AtRiskStudentItem[] = [];
+    const distributionBuckets = [
+      { range: '0-39', min: 0, max: 39.999, count: 0 },
+      { range: '40-59', min: 40, max: 59.999, count: 0 },
+      { range: '60-79', min: 60, max: 79.999, count: 0 },
+      { range: '80-100', min: 80, max: 100.001, count: 0 },
+    ];
+
+    const today = todayStr();
+    const examTypes: ExamType[] = ['ASSIGNMENT', 'INTERNAL', 'MIDTERM', 'FINAL'];
+
+    for (const course of assignedCourses) {
+      const enrolledIds = db.enrollments
+        .filter((e) => e.courseId === course.id)
+        .map((e) => e.studentId);
+      const enrolledStudents = db.students.filter((s) => enrolledIds.includes(s.id));
+      for (const s of enrolledStudents) uniqueStudentIds.add(s.id);
+
+      const courseAttendance = db.attendance.filter((a) => a.courseId === course.id);
+      const courseMarks = db.marks.filter((m) => m.courseId === course.id);
+
+      const hasToday = courseAttendance.some((a) => a.date === today);
+      if (!hasToday && enrolledStudents.length > 0) {
+        pendingAttendanceToday.push({ course });
+      }
+
+      // Per-exam missing marks check
+      for (const examType of examTypes) {
+        const enteredStudentIds = new Set(
+          courseMarks.filter((m) => m.examType === examType).map((m) => m.studentId)
+        );
+        const missingCount = enrolledStudents.filter(
+          (s) => !enteredStudentIds.has(s.id)
+        ).length;
+        if (missingCount > 0) {
+          pendingMarks.push({ course, examType, missingCount });
+        }
+      }
+
+      let marksPctSum = 0;
+      let marksStudentCount = 0;
+
+      for (const student of enrolledStudents) {
+        const studentAtt = courseAttendance.filter((a) => a.studentId === student.id);
+        const attPct = computeAttendancePercentage(studentAtt);
+        if (studentAtt.length > 0 && attPct < 75) {
+          atRiskStudents.push({ student, course, attendancePercentage: attPct });
+        }
+
+        const studentMarks = courseMarks.filter((m) => m.studentId === student.id);
+        const totalObt = studentMarks.reduce((sum, m) => sum + m.marksObtained, 0);
+        const totalMax = studentMarks.reduce((sum, m) => sum + m.maxMarks, 0);
+        if (totalMax > 0) {
+          const pct = roundOneDecimal((totalObt / totalMax) * 100);
+          marksPctSum += pct;
+          marksStudentCount += 1;
+
+          const bucket = distributionBuckets.find((b) => pct >= b.min && pct <= b.max);
+          if (bucket) bucket.count += 1;
+        }
+      }
+
+      courseStats.push({
+        course,
+        studentCount: enrolledStudents.length,
+        avgAttendance: computeAttendancePercentage(courseAttendance),
+        avgMarksPercentage:
+          marksStudentCount > 0 ? roundOneDecimal(marksPctSum / marksStudentCount) : 0,
+      });
+    }
+
+    const allAssignedAttendance = db.attendance.filter((a) =>
+      assignedCourseIds.has(a.courseId)
+    );
+    const avgAttendance = computeAttendancePercentage(allAssignedAttendance);
+
+    atRiskStudents.sort((a, b) => a.attendancePercentage - b.attendancePercentage);
+    const marksDistribution: MarksDistributionBucket[] = distributionBuckets.map((b) => ({
+      range: b.range,
+      count: b.count,
+    }));
+
+    return {
+      faculty,
+      totalCourses: assignedCourses.length,
+      totalStudents: uniqueStudentIds.size,
+      avgAttendance,
+      pendingAttendanceToday,
+      pendingMarks,
+      courseStats,
+      atRiskStudents: atRiskStudents.slice(0, 10),
+      marksDistribution,
+    };
+  },
+
   async getFacultyCourses(facultyId: number): Promise<Course[]> {
     await delay();
     const db = getDb();
+    const session = getCurrentSession();
+    if (session?.user.role === 'FACULTY' && session.profileId !== facultyId) {
+      throw new Error('Forbidden: cannot view courses of another faculty member');
+    }
     return db.courses.filter((c) => c.facultyId === facultyId);
   },
 
   async getCourseStudents(courseId: number): Promise<StudentProfile[]> {
     await delay();
     const db = getDb();
+    assertFacultyCourseOwnership(db, courseId);
     const enrolledIds = new Set(
       db.enrollments.filter((e) => e.courseId === courseId).map((e) => e.studentId)
     );
     return db.students.filter((s) => enrolledIds.has(s.id));
   },
 
+  async getCourseOverview(courseId: number): Promise<CourseStudentOverview[]> {
+    await delay();
+    const db = getDb();
+    assertFacultyCourseOwnership(db, courseId);
+
+    const enrolledIds = new Set(
+      db.enrollments.filter((e) => e.courseId === courseId).map((e) => e.studentId)
+    );
+    const enrolledStudents = db.students.filter((s) => enrolledIds.has(s.id));
+
+    return enrolledStudents.map((student) => {
+      const attRecords = db.attendance.filter(
+        (a) => a.courseId === courseId && a.studentId === student.id
+      );
+      const markRecords = db.marks.filter(
+        (m) => m.courseId === courseId && m.studentId === student.id
+      );
+      const totalObtained = markRecords.reduce((sum, m) => sum + m.marksObtained, 0);
+      const totalMax = markRecords.reduce((sum, m) => sum + m.maxMarks, 0);
+
+      return {
+        student,
+        attendancePercentage: computeAttendancePercentage(attRecords),
+        avgMarksPercentage:
+          totalMax > 0 ? roundOneDecimal((totalObtained / totalMax) * 100) : 0,
+      };
+    });
+  },
+
   async getCourseAttendance(courseId: number, date: string): Promise<AttendanceRecord[]> {
     await delay();
     const db = getDb();
+    assertFacultyCourseOwnership(db, courseId);
     return db.attendance.filter((a) => a.courseId === courseId && a.date === date);
+  },
+
+  async getCourseAttendanceHistory(
+    courseId: number
+  ): Promise<CourseAttendanceHistoryItem[]> {
+    await delay();
+    const db = getDb();
+    assertFacultyCourseOwnership(db, courseId);
+
+    const byDate = new Map<string, AttendanceRecord[]>();
+    for (const rec of db.attendance) {
+      if (rec.courseId !== courseId) continue;
+      const list = byDate.get(rec.date) ?? [];
+      list.push(rec);
+      byDate.set(rec.date, list);
+    }
+
+    return Array.from(byDate.entries())
+      .sort(([a], [b]) => b.localeCompare(a))
+      .slice(0, 30)
+      .map(([date, list]) => ({
+        date,
+        present: list.filter((r) => r.status === 'PRESENT').length,
+        absent: list.filter((r) => r.status === 'ABSENT').length,
+        late: list.filter((r) => r.status === 'LATE').length,
+        total: list.length,
+      }));
+  },
+
+  async getCourseAttendanceMeta(
+    courseId: number,
+    date: string
+  ): Promise<SaveMetadata | null> {
+    await delay();
+    const db = getDb();
+    assertFacultyCourseOwnership(db, courseId);
+    return db.attendanceMeta[`${courseId}:${date}`] ?? null;
   },
 
   async saveCourseAttendance(
@@ -228,10 +452,7 @@ export const mockApi: ApiClient = {
     }
 
     const db = getDb();
-    const courseExists = db.courses.some((c) => c.id === courseId);
-    if (!courseExists) {
-      throw new Error('Course not found');
-    }
+    const course = assertFacultyCourseOwnership(db, courseId);
 
     for (const entry of records) {
       const existing = db.attendance.find(
@@ -250,13 +471,42 @@ export const mockApi: ApiClient = {
       }
     }
 
+    const session = getCurrentSession();
+    const nowIso = new Date().toISOString();
+    const actorName = session?.user.name ?? 'Faculty Member';
+
+    db.attendanceMeta[`${courseId}:${date}`] = {
+      lastUpdatedAt: nowIso,
+      lastUpdatedBy: actorName,
+    };
+
+    db.auditLogs.push({
+      id: nextId(db.auditLogs),
+      userId: session?.user.id ?? 0,
+      action: 'UPDATE',
+      entity: 'Attendance',
+      details: `Saved attendance for ${course.code} on ${date} (${records.length} students)`,
+      createdAt: nowIso,
+    });
+
     saveDb(db);
   },
 
   async getCourseMarks(courseId: number, examType: ExamType): Promise<MarkRecord[]> {
     await delay();
     const db = getDb();
+    assertFacultyCourseOwnership(db, courseId);
     return db.marks.filter((m) => m.courseId === courseId && m.examType === examType);
+  },
+
+  async getCourseMarksMeta(
+    courseId: number,
+    examType: ExamType
+  ): Promise<SaveMetadata | null> {
+    await delay();
+    const db = getDb();
+    assertFacultyCourseOwnership(db, courseId);
+    return db.marksMeta[`${courseId}:${examType}`] ?? null;
   },
 
   async saveCourseMarks(
@@ -277,10 +527,7 @@ export const mockApi: ApiClient = {
     }
 
     const db = getDb();
-    const courseExists = db.courses.some((c) => c.id === courseId);
-    if (!courseExists) {
-      throw new Error('Course not found');
-    }
+    const course = assertFacultyCourseOwnership(db, courseId);
 
     for (const entry of entries) {
       const existing = db.marks.find(
@@ -305,6 +552,24 @@ export const mockApi: ApiClient = {
         });
       }
     }
+
+    const session = getCurrentSession();
+    const nowIso = new Date().toISOString();
+    const actorName = session?.user.name ?? 'Faculty Member';
+
+    db.marksMeta[`${courseId}:${examType}`] = {
+      lastUpdatedAt: nowIso,
+      lastUpdatedBy: actorName,
+    };
+
+    db.auditLogs.push({
+      id: nextId(db.auditLogs),
+      userId: session?.user.id ?? 0,
+      action: 'UPDATE',
+      entity: 'Mark',
+      details: `Saved ${examType} marks (/${maxMarks}) for ${course.code} (${entries.length} entries)`,
+      createdAt: nowIso,
+    });
 
     saveDb(db);
   },

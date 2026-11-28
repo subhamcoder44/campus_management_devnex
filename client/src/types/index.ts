@@ -202,3 +202,71 @@ export interface MarkEntryInput {
   marksObtained: number;
   remarks?: string;
 }
+
+// ============================================================================
+// Faculty Dashboard, Course Overview & Audit Types
+// ============================================================================
+
+export interface AuditLogEntry {
+  id: number;
+  userId: number;
+  action: 'CREATE' | 'UPDATE' | 'DELETE';
+  entity: 'Attendance' | 'Mark' | string;
+  details: string;
+  createdAt: string;
+}
+
+export interface SaveMetadata {
+  lastUpdatedAt: string;
+  lastUpdatedBy: string;
+}
+
+export interface FacultyCourseStat {
+  course: Course;
+  studentCount: number;
+  avgAttendance: number;
+  avgMarksPercentage: number;
+}
+
+export interface PendingMarksItem {
+  course: Course;
+  examType: ExamType;
+  missingCount: number;
+}
+
+export interface AtRiskStudentItem {
+  student: StudentProfile;
+  course: Course;
+  attendancePercentage: number;
+}
+
+export interface MarksDistributionBucket {
+  range: string;
+  count: number;
+}
+
+export interface FacultyDashboardData {
+  faculty: FacultyProfile;
+  totalCourses: number;
+  totalStudents: number;
+  avgAttendance: number;
+  pendingAttendanceToday: Array<{ course: Course }>;
+  pendingMarks: PendingMarksItem[];
+  courseStats: FacultyCourseStat[];
+  atRiskStudents: AtRiskStudentItem[];
+  marksDistribution: MarksDistributionBucket[];
+}
+
+export interface CourseAttendanceHistoryItem {
+  date: string;
+  present: number;
+  absent: number;
+  late: number;
+  total: number;
+}
+
+export interface CourseStudentOverview {
+  student: StudentProfile;
+  attendancePercentage: number;
+  avgMarksPercentage: number;
+}

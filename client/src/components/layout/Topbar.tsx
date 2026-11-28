@@ -83,7 +83,10 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
 
   const pageTitle = getPageTitle(user.role, location.pathname);
   const noticesPath = getNoticePathForRole(user.role);
-  const bellCount = user.role === 'STUDENT' ? unreadCount : activeNotices.length;
+  const bellCount =
+    user.role === 'STUDENT' || user.role === 'FACULTY'
+      ? unreadCount
+      : activeNotices.length;
 
   const handleLogout = async () => {
     setMenuOpen(false);

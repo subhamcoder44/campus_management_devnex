@@ -3,13 +3,22 @@ import { createSeedDatabase, type MockDatabase } from './seedData';
 const STORAGE_KEY = 'sms_mock_db_v1';
 
 /**
- * Loads the mock database from localStorage, seeding it on first run.
+ * Loads the mock database from localStorage, seeding it on first run
+ * and ensuring newer optional collections exist on older saved snapshots.
  */
 export function getDb(): MockDatabase {
   const raw = localStorage.getItem(STORAGE_KEY);
   if (raw) {
     try {
-      return JSON.parse(raw) as MockDatabase;
+      const parsed = JSON.parse(raw) as Partial<MockDatabase>;
+      if (parsed.users && parsed.courses && parsed.students) {
+        return {
+          ...(parsed as MockDatabase),
+          auditLogs: parsed.auditLogs ?? [],
+          attendanceMeta: parsed.attendanceMeta ?? {},
+          marksMeta: parsed.marksMeta ?? {},
+        };
+      }
     } catch {
       // Fall through to re-seed if localStorage data is corrupted
     }
