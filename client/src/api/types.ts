@@ -1,0 +1,81 @@
+import type {
+  AdminStats,
+  AttendanceEntryInput,
+  AttendanceRecord,
+  AuthSession,
+  Course,
+  CreateCourseInput,
+  CreateFacultyInput,
+  CreateNoticeInput,
+  CreateStudentInput,
+  Department,
+  ExamType,
+  FacultyProfile,
+  MarkEntryInput,
+  MarkRecord,
+  Notice,
+  NoticeAudience,
+  StudentDashboardData,
+  StudentProfile,
+  UpdateCourseInput,
+  UpdateFacultyInput,
+  UpdateNoticeInput,
+  UpdateStudentInput,
+} from '@/types';
+
+/**
+ * Unified API contract implemented by the mock layer now and the real
+ * Express + Prisma REST client later.
+ */
+export interface ApiClient {
+  // AUTH
+  login(email: string, password: string): Promise<AuthSession>;
+  logout(): Promise<void>;
+
+  // STUDENT
+  getStudentDashboard(studentId: number): Promise<StudentDashboardData>;
+  getStudentAttendance(studentId: number): Promise<AttendanceRecord[]>;
+  getStudentMarks(studentId: number): Promise<MarkRecord[]>;
+  getNotices(audience?: NoticeAudience): Promise<Notice[]>;
+
+  // FACULTY
+  getFacultyCourses(facultyId: number): Promise<Course[]>;
+  getCourseStudents(courseId: number): Promise<StudentProfile[]>;
+  getCourseAttendance(courseId: number, date: string): Promise<AttendanceRecord[]>;
+  saveCourseAttendance(
+    courseId: number,
+    date: string,
+    records: AttendanceEntryInput[]
+  ): Promise<void>;
+  getCourseMarks(courseId: number, examType: ExamType): Promise<MarkRecord[]>;
+  saveCourseMarks(
+    courseId: number,
+    examType: ExamType,
+    maxMarks: number,
+    entries: MarkEntryInput[]
+  ): Promise<void>;
+
+  // ADMIN
+  getAdminStats(): Promise<AdminStats>;
+  listStudents(): Promise<StudentProfile[]>;
+  createStudent(input: CreateStudentInput): Promise<StudentProfile>;
+  updateStudent(id: number, input: UpdateStudentInput): Promise<StudentProfile>;
+  deleteStudent(id: number): Promise<void>;
+
+  listFaculty(): Promise<FacultyProfile[]>;
+  createFaculty(input: CreateFacultyInput): Promise<FacultyProfile>;
+  updateFaculty(id: number, input: UpdateFacultyInput): Promise<FacultyProfile>;
+  deleteFaculty(id: number): Promise<void>;
+
+  listCourses(): Promise<Course[]>;
+  createCourse(input: CreateCourseInput): Promise<Course>;
+  updateCourse(id: number, input: UpdateCourseInput): Promise<Course>;
+  deleteCourse(id: number): Promise<void>;
+
+  listNotices(): Promise<Notice[]>;
+  createNotice(input: CreateNoticeInput): Promise<Notice>;
+  updateNotice(id: number, input: UpdateNoticeInput): Promise<Notice>;
+  deleteNotice(id: number): Promise<void>;
+
+  listDepartments(): Promise<Department[]>;
+}
