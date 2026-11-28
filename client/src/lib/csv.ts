@@ -23,6 +23,72 @@ export function toCsv(rows: CsvRow[]): string {
 }
 
 /**
+ * Parses CSV text into a 2D array of string cells.
+ * Handles quoted fields, escaped quotes (""), CRLF/LF line endings, and trailing newlines.
+ */
+export function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let inQuotes = false;
+
+  // Normalize BOM if present
+  const input = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+
+    if (inQuotes) {
+      if (ch === '"') {
+        if (input[i + 1] === '"') {
+          cell += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cell += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(cell.trim());
+      cell = '';
+    } else if (ch === '\r') {
+      if (input[i + 1] === '\n') {
+        i += 1;
+      }
+      row.push(cell.trim());
+      if (row.some((c) => c.length > 0)) {
+        rows.push(row);
+      }
+      row = [];
+      cell = '';
+    } else if (ch === '\n') {
+      row.push(cell.trim());
+      if (row.some((c) => c.length > 0)) {
+        rows.push(row);
+      }
+      row = [];
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+
+  // Push final cell/row if non-empty
+  row.push(cell.trim());
+  if (row.some((c) => c.length > 0)) {
+    rows.push(row);
+  }
+
+  return rows;
+}
+
+/**
  * Triggers a browser download of the given rows as a CSV file.
  */
 export function downloadCsv(filename: string, rows: CsvRow[]): void {

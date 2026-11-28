@@ -2,7 +2,10 @@ import type {
   AdminStats,
   AttendanceEntryInput,
   AttendanceRecord,
+  AuditEntry,
   AuthSession,
+  BulkEnrollFilter,
+  CascadeCounts,
   Course,
   CourseAttendanceHistoryItem,
   CourseStudentOverview,
@@ -14,6 +17,7 @@ import type {
   ExamType,
   FacultyDashboardData,
   FacultyProfile,
+  ImportStudentsResult,
   MarkEntryInput,
   MarkRecord,
   Notice,
@@ -87,4 +91,16 @@ export interface ApiClient {
   deleteNotice(id: number): Promise<void>;
 
   listDepartments(): Promise<Department[]>;
+
+  setUserActive(userId: number, isActive: boolean): Promise<void>;
+  resetUserPassword(userId: number): Promise<{ temporaryPassword: string }>;
+  getCourseEnrollments(courseId: number): Promise<StudentProfile[]>;
+  setCourseEnrollments(courseId: number, studentIds: number[]): Promise<void>;
+  bulkEnroll(courseId: number, filter: BulkEnrollFilter): Promise<{ added: number }>;
+  importStudents(rows: CreateStudentInput[]): Promise<ImportStudentsResult>;
+  listAuditLog(params?: { limit?: number; entity?: string }): Promise<AuditEntry[]>;
+  getCascadeCounts(
+    entity: 'student' | 'course' | 'faculty',
+    id: number
+  ): Promise<CascadeCounts>;
 }

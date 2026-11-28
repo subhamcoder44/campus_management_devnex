@@ -34,12 +34,14 @@ export function NoticeList({
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Record<number, boolean>>({});
 
-  // Hide expired notices
+  // Hide scheduled and expired notices
   const activeNotices = useMemo(() => {
     const now = Date.now();
-    return notices.filter(
-      (n) => !n.expiresAt || new Date(n.expiresAt).getTime() >= now
-    );
+    return notices.filter((n) => {
+      if (n.publishAt && new Date(n.publishAt).getTime() > now) return false;
+      if (n.expiresAt && new Date(n.expiresAt).getTime() < now) return false;
+      return true;
+    });
   }, [notices]);
 
   const { unreadCount, isRead, markRead, markAllRead } = useUnreadNotices(
